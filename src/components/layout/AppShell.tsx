@@ -1,0 +1,42 @@
+import { ReactNode } from "react";
+import { Sidebar } from "./Sidebar";
+import { TopBar } from "./TopBar";
+import { MobileNav } from "./MobileNav";
+
+interface AppShellProps {
+  title: string;
+  subtitle?: string;
+  actions?: ReactNode;
+  children: ReactNode;
+}
+
+export const AppShell = ({ title, subtitle, actions, children }: AppShellProps) => {
+  return (
+    <div className="min-h-screen flex flex-col bg-background">
+      <TopBar />
+      <div className="flex flex-1 overflow-hidden">
+        <Sidebar />
+        <main className="flex-1 overflow-y-auto pb-24 md:pb-0">
+          <div className="px-4 md:px-8 lg:px-10 pt-6 md:pt-8 pb-12 max-w-[1600px] mx-auto">
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-5 mb-6 border-b border-border relative">
+              <div>
+                <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+                  {title}
+                </h2>
+                {subtitle && (
+                  <p className="text-sm text-muted-foreground mt-1.5 max-w-xl">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+              {actions && <div className="flex gap-2">{actions}</div>}
+              <span className="absolute -bottom-px left-0 w-24 h-0.5 bg-primary rounded-full" />
+            </div>
+            {children}
+          </div>
+        </main>
+      </div>
+      <MobileNav />
+    </div>
+  );
+};
