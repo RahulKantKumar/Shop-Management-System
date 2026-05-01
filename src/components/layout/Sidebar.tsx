@@ -11,24 +11,7 @@ const items = [
 
 export const Sidebar = () => {
   return (
-    <aside className="hidden md:flex flex-col w-[88px] lg:w-[240px] gradient-sidebar border-r border-sidebar-border shrink-0">
-      <div className="h-20 flex items-center justify-center lg:justify-start lg:px-6 gap-3 border-b border-sidebar-border">
-        <img
-          src={logo}
-          alt="Dev Electricals"
-          width={36}
-          height={36}
-          className="w-9 h-9 object-contain drop-shadow-[0_0_12px_hsl(var(--primary)/0.45)]"
-        />
-        <div className="hidden lg:block">
-          <p className="text-[11px] uppercase tracking-[0.18em] text-sidebar-foreground/60 font-medium">
-            Powered by
-          </p>
-          <p className="text-sm font-bold text-sidebar-foreground -mt-0.5">
-            Dev Electricals
-          </p>
-        </div>
-      </div>
+    <aside className="hidden md:flex h-full flex-col w-[88px] lg:w-[240px] gradient-sidebar border-r border-sidebar-border shrink-0">
 
       <nav className="flex-1 p-3 lg:p-4 space-y-1.5">
         {items.map(({ to, label, icon: Icon, end }) => (

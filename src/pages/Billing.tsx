@@ -4,11 +4,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useStore, BillItem } from "@/store/useStore";
-import { Plus, Printer, Trash2, Receipt, User, Phone, Package2, Hash, Calculator } from "lucide-react";
+import { Plus, Printer, Trash2, Receipt, User, Phone, Package2, Hash } from "lucide-react";
 import { toast } from "sonner";
 
 const Billing = () => {
-  const { inventory, recordBill, consumeStock } = useStore();
+  const inventory = useStore((state) => state.inventory);
+  const recordBill = useStore((state) => state.recordBill);
+  const consumeStock = useStore((state) => state.consumeStock);
   const [customer, setCustomer] = useState("");
   const [mobile, setMobile] = useState("");
   const [productName, setProductName] = useState("");
@@ -35,21 +37,29 @@ const Billing = () => {
   const total = subtotal - discountAmt;
 
   const addItem = () => {
-    if (!matched) return toast.error("No matching product. Try the Product Index.");
+    if (!matched)
+      return toast.error("No matching product. Try the Product Index.");
     const q = Number(qty);
     if (!q || q <= 0) return toast.error("Enter a valid quantity.");
-    if (q > matched.quantity) return toast.error(`Only ${matched.quantity} in stock.`);
+    const existingQty = items.find((p) => p.id === matched.id)?.qty ?? 0;
+    if (q + existingQty > matched.quantity)
+      return toast.error(`Only ${matched.quantity} in stock.`);
 
     setItems((prev) => {
       const existing = prev.find((p) => p.id === matched.id);
       if (existing) {
         return prev.map((p) =>
-          p.id === matched.id ? { ...p, qty: p.qty + q } : p
+          p.id === matched.id ? { ...p, qty: p.qty + q } : p,
         );
       }
       return [
         ...prev,
-        { id: matched.id, name: matched.name, rate: matched.billingRate, qty: q },
+        {
+          id: matched.id,
+          name: matched.name,
+          rate: matched.billingRate,
+          qty: q,
+        },
       ];
     });
     setProductName("");
@@ -74,14 +84,18 @@ const Billing = () => {
     setDiscount("");
   };
 
-  const rows = [...items, ...Array.from({ length: Math.max(0, 8 - items.length) })];
+  const rows = [ ...items, ...Array.from({ length: Math.max(0, 8 - items.length) }),];
 
   return (
     <AppShell
       title="Billing"
       subtitle="Generate a customer bill — pull items straight from inventory."
       actions={
-        <Button variant="outline" className="rounded-full" onClick={() => setItems([])}>
+        <Button
+          variant="outline"
+          className="rounded-full"
+          onClick={() => setItems([])}
+        >
           <Trash2 className="w-4 h-4 mr-2" /> Clear
         </Button>
       }
@@ -95,7 +109,7 @@ const Billing = () => {
             </span>
             <h3 className="font-semibold">Customer Details</h3>
           </div>
-          <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Customer Name" icon={<User className="w-4 h-4" />}>
               <Input
                 value={customer}
@@ -114,16 +128,19 @@ const Billing = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
               <Package2 className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
           </div>
-          <div className="space-y-4">
-            <div className="grid sm:grid-cols-2 gap-4">
-              <Field label="Product Name" icon={<Package2 className="w-4 h-4" />}>
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                label="Product Name"
+                icon={<Package2 className="w-4 h-4" />}
+              >
                 <Input
                   value={productName}
                   onChange={(e) => setProductName(e.target.value)}
@@ -154,7 +171,10 @@ const Billing = () => {
                   inputMode="numeric"
                 />
               </Field>
-              <Button onClick={addItem} className="h-11 rounded-full px-6 shadow-glow gradient-primary text-primary-foreground hover:opacity-95">
+              <Button
+                onClick={addItem}
+                className="h-11 rounded-full px-6 shadow-glow gradient-primary text-primary-foreground hover:opacity-95"
+              >
                 <Plus className="w-4 h-4 mr-1" /> Add
               </Button>
             </div>
@@ -182,15 +202,23 @@ const Billing = () => {
             {items.length} item{items.length === 1 ? "" : "s"}
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[60vh] md:max-h-[55vh] overflow-y-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-primary text-primary-foreground">
-                <th className="text-left font-semibold px-4 py-3 w-16">S. No.</th>
-                <th className="text-left font-semibold px-4 py-3">Item</th>
-                <th className="text-right font-semibold px-4 py-3 w-28">Rate</th>
-                <th className="text-right font-semibold px-4 py-3 w-20">Qty</th>
-                <th className="text-right font-semibold px-4 py-3 w-32">Amount</th>
+                <th className="text-left font-semibold px-4 py-1.5 w-24">
+                  S. No.
+                </th>
+                <th className="text-left font-semibold px-4 py-1.5">Item</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">
+                  Rate
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-20">
+                  Qty
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">
+                  Amount
+                </th>
                 <th className="w-12"></th>
               </tr>
             </thead>
@@ -202,20 +230,24 @@ const Billing = () => {
                     key={item?.id ?? `empty-${idx}`}
                     className="border-b border-border last:border-0 hover:bg-accent/30 transition-smooth"
                   >
-                    <td className="px-4 py-3 text-muted-foreground tabular-nums">
+                    <td className="px-4 py-1.5 text-muted-foreground tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="px-4 py-3 font-medium">{item?.name ?? <span className="text-muted-foreground/40">—</span>}</td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-1.5 font-medium">
+                      {item?.name ?? (
+                        <span className="text-muted-foreground/40">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-1.5 text-right tabular-nums">
                       {item ? `₹${item.rate.toFixed(2)}` : ""}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums">
+                    <td className="px-4 py-1.5 text-right tabular-nums">
                       {item ? item.qty : ""}
                     </td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
+                    <td className="px-4 py-1.5 text-right font-semibold tabular-nums">
                       {item ? `₹${(item.rate * item.qty).toFixed(2)}` : ""}
                     </td>
-                    <td className="px-2 py-3">
+                    <td className="px-2 py-1.5">
                       {item && (
                         <button
                           aria-label="Remove"
@@ -235,47 +267,54 @@ const Billing = () => {
       </section>
 
       {/* Totals */}
-      <section className="mt-6 grid lg:grid-cols-[1fr_auto] gap-5 items-end">
-        <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 max-w-sm">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+      <section className="mt-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
+        {/* DISCOUNT */}
+        <div className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Discount (%)
           </Label>
-          <div className="flex items-center gap-2 mt-2">
-            <Input
-              value={discount}
-              onChange={(e) => setDiscount(e.target.value)}
-              placeholder="0"
-              inputMode="numeric"
-              className="w-24"
-            />
-            <span className="text-sm text-muted-foreground">
-              − ₹{discountAmt.toFixed(2)}
-            </span>
-          </div>
+
+          <Input
+            value={discount}
+            onChange={(e) => setDiscount(e.target.value)}
+            placeholder="0"
+            inputMode="numeric"
+            className="w-20 h-9 text-sm"
+          />
+
+          <span className="text-sm text-muted-foreground whitespace-nowrap">
+            − ₹{discountAmt.toFixed(2)}
+          </span>
         </div>
 
-        <div className="rounded-2xl bg-secondary text-secondary-foreground p-5 md:p-6 shadow-elegant min-w-[280px] relative overflow-hidden">
-          <div className="absolute -top-8 -right-8 w-32 h-32 bg-primary/20 blur-3xl rounded-full" />
-          <div className="relative">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-wider opacity-70">
-              <Calculator className="w-3.5 h-3.5" />
-              Subtotal
+        {/* RIGHT SIDE (COMPACT TOTAL CARD) */}
+        <div className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
+          <div className="absolute -top-6 -right-6 w-24 h-24 bg-primary/20 blur-2xl rounded-full" />
+
+          <div className="relative flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 xl:gap-8">
+            {/* NUMBERS */}
+            <div className="grid grid-cols-2 gap-4 sm:flex sm:items-center sm:gap-7 flex-1 min-w-0">
+              <div className="min-w-0 sm:min-w-[140px]">
+                <p className="text-xs uppercase opacity-70">Subtotal</p>
+                <p className="text-base font-semibold tabular-nums whitespace-nowrap">
+                  ₹{subtotal.toFixed(2)}
+                </p>
+              </div>
+
+              <div className="min-w-0 sm:min-w-[160px]">
+                <p className="text-xs uppercase opacity-70">Total</p>
+                <p className="text-xl font-bold text-primary tabular-nums font-[Space_Grotesk] whitespace-nowrap leading-none">
+                  ₹{total.toFixed(2)}
+                </p>
+              </div>
             </div>
-            <p className="text-lg font-semibold tabular-nums mt-1">
-              ₹{subtotal.toFixed(2)}
-            </p>
-            <div className="h-px bg-white/10 my-3" />
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs uppercase tracking-wider opacity-70">Total</span>
-              <span className="text-3xl font-bold text-primary tabular-nums font-[Space_Grotesk]">
-                ₹{total.toFixed(2)}
-              </span>
-            </div>
+
+            {/* BUTTON */}
             <Button
               onClick={printBill}
-              className="w-full mt-4 h-11 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
+              className="w-full sm:w-auto shrink-0 h-10 px-5 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow text-base font-semibold whitespace-nowrap"
             >
-              <Printer className="w-4 h-4 mr-2" /> Print Bill
+              <Printer className="w-4 h-4 mr-2" /> Print
             </Button>
           </div>
         </div>
