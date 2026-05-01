@@ -4,18 +4,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useStore } from "@/store/useStore";
-import { Plus, Search, Package, TrendingUp, AlertTriangle, Boxes } from "lucide-react";
+import { Plus, Search, Package, TrendingUp, AlertTriangle, Boxes, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const Inventory = () => {
-  const { inventory, addInventoryItem } = useStore();
+  const inventory = useStore((state) => state.inventory);
+  const addInventoryItem = useStore((state) => state.addInventoryItem);
   const [productId, setProductId] = useState("");
   const [productName, setProductName] = useState("");
   const [inventoryRate, setInventoryRate] = useState("");
   const [billingRate, setBillingRate] = useState("");
   const [quantity, setQuantity] = useState("");
   const [search, setSearch] = useState("");
+  const [showStats, setShowStats] = useState(false);
 
   const totalSkus = inventory.length;
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
@@ -55,8 +57,21 @@ const Inventory = () => {
     <AppShell
       title="Inventory"
       subtitle="Manage stock, costs and billing rates for every product."
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setShowStats((visible) => !visible)}
+          aria-pressed={showStats}
+          className="h-10 rounded-full px-4 border-primary/30 bg-primary/10 text-foreground hover:bg-primary/20 hover:text-foreground"
+        >
+          {showStats ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          {showStats ? "Stats" : "Stats"}
+        </Button>
+      }
     >
       {/* Stats */}
+      {showStats && (
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
         <Stat label="SKUs" value={totalSkus.toString()} icon={<Boxes className="w-4 h-4" />} />
         <Stat label="Units in stock" value={totalUnits.toLocaleString("en-IN")} icon={<Package className="w-4 h-4" />} />
@@ -68,16 +83,17 @@ const Inventory = () => {
           icon={<TrendingUp className="w-4 h-4" />}
         />
       </section>
+      )}
 
       {/* Add form */}
-      <section className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface mb-6">
-        <div className="flex items-center gap-2 mb-4">
-          <span className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+        <div className="flex items-center gap-2 ">
+          <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
           </span>
           <h3 className="font-semibold">Add / Restock Product</h3>
         </div>
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           <Field label="Product Id">
             <Input value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="Auto-generated" />
           </Field>
@@ -105,8 +121,8 @@ const Inventory = () => {
       </section>
 
       {/* Table */}
-      <section className="rounded-2xl bg-card border border-border shadow-card overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 md:px-6 py-4 border-b border-border">
+      <section className="rounded-2xl bg-card border border-border shadow-card overflow-hidden mt-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 md:px-6 py-3 border-b border-border">
           <div className="flex items-center gap-2">
             <Package className="w-4 h-4 text-primary" />
             <h3 className="font-semibold">Stock Ledger</h3>
@@ -117,19 +133,19 @@ const Inventory = () => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search id or product…"
-              className="pl-9"
+              className="pl-9 h-8"
             />
           </div>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-[60vh] md:max-h-[42vh] overflow-y-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-primary text-primary-foreground">
-                <th className="text-left font-semibold px-4 py-3 w-28">ID</th>
-                <th className="text-left font-semibold px-4 py-3">Product</th>
-                <th className="text-right font-semibold px-4 py-3 w-36">Inventory Rate</th>
-                <th className="text-right font-semibold px-4 py-3 w-32">Billing Rate</th>
-                <th className="text-right font-semibold px-4 py-3 w-32">Quantity</th>
+                <th className="text-left font-semibold px-4 py-1.5 w-28">ID</th>
+                <th className="text-left font-semibold px-4 py-1.5">Product</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-36">Inventory Rate</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">Quantity</th>
               </tr>
             </thead>
             <tbody>
@@ -145,19 +161,19 @@ const Inventory = () => {
                 const out = i.quantity === 0;
                 return (
                   <tr key={i.id} className="border-b border-border last:border-0 hover:bg-accent/30 transition-smooth">
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-1.5">
                       <span className="font-mono text-xs px-2 py-1 rounded-md bg-secondary/10 text-foreground/80">
                         {i.id}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-medium">{i.name}</td>
-                    <td className="px-4 py-3 text-right tabular-nums text-muted-foreground">
+                    <td className="px-4 py-1.5 font-medium">{i.name}</td>
+                    <td className="px-4 py-1.5 text-right tabular-nums text-muted-foreground">
                       ₹{i.inventoryRate.toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums font-semibold">
+                    <td className="px-4 py-1.5 text-right tabular-nums font-semibold">
                       ₹{i.billingRate.toFixed(2)}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-1.5 text-right">
                       <span
                         className={cn(
                           "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums",

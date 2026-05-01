@@ -3,40 +3,41 @@ import logo from "@/assets/logo.png";
 
 export const TopBar = () => {
   return (
-    <header className="h-20 gradient-header border-b border-primary/30 shadow-elegant relative">
+    <header className="h-20 shrink-0 gradient-header border-b border-primary/30 shadow-elegant relative z-30">
       <div className="absolute inset-x-0 bottom-0 h-[2px] bg-gradient-to-r from-transparent via-primary to-transparent" />
-      <div className="h-full px-4 md:px-8 flex items-center justify-between gap-4">
+      <div className="h-full px-4 md:px-8 flex items-center justify-between gap-4 relative">
         <div className="flex items-center gap-3">
           <img
             src={logo}
             alt="Dev Electricals"
             width={44}
             height={44}
-            className="w-11 h-11 object-contain md:hidden"
+            className="w-12 h-12 md:w-16 md:h-16 object-contain drop-shadow-[0_0_12px_hsl(var(--primary)/0.35)]"
           />
-          <div className="hidden md:flex flex-col">
-            <h1 className="text-xl md:text-2xl font-bold text-primary tracking-tight font-[Space_Grotesk]">
-              DEV ELECTRICALS
-            </h1>
-            <p className="text-[11px] uppercase tracking-[0.22em] text-primary-foreground/60 -mt-0.5">
-              Billing & Inventory Suite
-            </p>
-          </div>
+        </div>
+
+        <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center text-center pointer-events-none">
+          <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-primary tracking-tight font-[Space_Grotesk] drop-shadow-[0_0_12px_hsl(var(--primary)/0.25)] whitespace-nowrap">
+            DEV ELECTRICALS
+          </h1>
+          <p className="text-[10px] sm:text-[11px] uppercase tracking-[0.16em] sm:tracking-[0.22em] text-white/70 -mt-0.5 whitespace-nowrap">
+            Billing & Inventory Suite
+          </p>
         </div>
 
         <div className="flex items-center gap-2 md:gap-3">
-          <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-full bg-white/5 border border-white/10 text-primary-foreground/80">
+          {/* <div className="hidden md:flex items-center gap-2 px-3 py-2 rounded-full bg-white/10 border border-white/15 text-white/85 shadow-[inset_0_1px_0_hsl(0_0%_100%/0.08)]">
             <Search className="w-4 h-4" />
             <input
-              placeholder="Search products, bills…"
-              className="bg-transparent outline-none text-sm placeholder:text-primary-foreground/40 w-56"
+              placeholder="Search products, bills..."
+              className="bg-transparent outline-none text-sm text-white placeholder:text-white/45 w-56"
             />
-            <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 border border-white/10">
-              ⌘K
+            <kbd className="text-[10px] px-1.5 py-0.5 rounded bg-primary/15 border border-primary/25 text-primary">
+              Ctrl K
             </kbd>
-          </div>
+          </div> */}
 
-          <button className="relative w-10 h-10 rounded-full bg-white/5 border border-white/10 text-primary-foreground/80 hover:text-primary hover:border-primary/40 transition-smooth flex items-center justify-center">
+          <button className="relative w-10 h-10 rounded-full bg-white/10 border border-white/15 text-white/85 hover:text-primary hover:border-primary/45 hover:bg-primary/10 transition-smooth flex items-center justify-center">
             <Bell className="w-4 h-4" />
             <span className="absolute top-2 right-2.5 w-1.5 h-1.5 rounded-full bg-primary" />
           </button>
@@ -46,8 +47,8 @@ export const TopBar = () => {
               <Zap className="w-4 h-4" strokeWidth={2.5} />
             </div>
             <div className="hidden md:block">
-              <p className="text-xs text-primary-foreground/60 leading-none">Operator</p>
-              <p className="text-sm font-semibold text-primary-foreground leading-tight mt-0.5">
+              <p className="text-xs text-white/65 leading-none">Operator</p>
+              <p className="text-sm font-semibold text-white leading-tight mt-0.5">
                 Admin
               </p>
             </div>

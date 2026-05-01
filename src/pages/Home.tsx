@@ -4,7 +4,8 @@ import { useStore } from "@/store/useStore";
 import { Receipt, Package, ArrowUpRight, Zap, TrendingUp, Boxes } from "lucide-react";
 
 const Home = () => {
-  const { inventory, bills } = useStore();
+  const inventory = useStore((state) => state.inventory);
+  const bills = useStore((state) => state.bills);
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
   const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
   const revenue = bills.reduce((s, b) => s + b.total, 0);
