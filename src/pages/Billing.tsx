@@ -5,7 +5,17 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useStore, BillItem } from "@/store/useStore";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
-import { Plus, Download, Trash2, Receipt, User, Phone, Package2, Hash, Package } from "lucide-react";
+import {
+  Plus,
+  Download,
+  Trash2,
+  Receipt,
+  User,
+  Phone,
+  Package2,
+  Hash,
+  Package,
+} from "lucide-react";
 import { toast } from "sonner";
 
 const Billing = () => {
@@ -21,14 +31,21 @@ const Billing = () => {
   const [discount, setDiscount] = useState("");
   const [items, setItems] = useState<BillItem[]>([]);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
+  const [query, setQuery] = useState("");
+  const [showDropdown, setShowDropdown] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
+
+  const selectedItem = inventory.find((i) => i.id === selectedId);
 
   const matched = useMemo(() => {
     if (productIndex.trim()) {
-      return inventory.find((i) => i.id.toLowerCase() === productIndex.trim().toLowerCase());
+      return inventory.find(
+        (i) => i.id.toLowerCase() === productIndex.trim().toLowerCase(),
+      );
     }
     if (productName.trim()) {
       return inventory.find((i) =>
-        i.name.toLowerCase().includes(productName.trim().toLowerCase())
+        i.name.toLowerCase().includes(productName.trim().toLowerCase()),
       );
     }
     return undefined;
@@ -39,14 +56,28 @@ const Billing = () => {
   const discountAmt = (subtotal * discountPct) / 100;
   const taxableValue = Math.max(0, subtotal - discountAmt);
   const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
-  const getLineTaxableAmount = (item: BillItem) => item.rate * item.qty * discountMultiplier;
+  const getLineTaxableAmount = (item: BillItem) =>
+    item.rate * item.qty * discountMultiplier;
   const getLineCgstAmount = (item: BillItem) =>
     (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
   const getLineSgstAmount = (item: BillItem) =>
     (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
-  const cgstAmount = items.reduce((sum, item) => sum + getLineCgstAmount(item), 0);
-  const sgstAmount = items.reduce((sum, item) => sum + getLineSgstAmount(item), 0);
+  const cgstAmount = items.reduce(
+    (sum, item) => sum + getLineCgstAmount(item),
+    0,
+  );
+  const sgstAmount = items.reduce(
+    (sum, item) => sum + getLineSgstAmount(item),
+    0,
+  );
   const total = taxableValue + cgstAmount + sgstAmount;
+  const mobileRegex = /^[5-9]\d{0,9}$/;
+  const isExactSelected = selectedItem && query === selectedItem.name;
+  const filtered = isExactSelected
+    ? inventory
+    : inventory.filter((item) =>
+        item.name.toLowerCase().includes(query.toLowerCase()),
+      );
 
   const addItem = () => {
     if (!matched)
@@ -137,7 +168,7 @@ const Billing = () => {
 
   const rows: Array<BillItem | undefined> = [
     ...items,
-    ...Array.from({ length: Math.max(0, 8 - items.length) }, () => undefined),
+    ...Array.from({ length: Math.max(0, 10 - items.length) }, () => undefined),
   ];
 
   return (
@@ -160,60 +191,132 @@ const Billing = () => {
       }
     >
       {/* Customer + product capture */}
-      <section className="grid lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface">
+      <section className="grid lg:grid-cols-2 gap-5 items-stretch">
+        {/* LEFT */}
+        <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface flex flex-col min-h-[170px]">
           <div className="flex items-center gap-2 mb-4">
             <span className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
               <User className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Customer Details</h3>
           </div>
+
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Customer Name" icon={<User className="w-4 h-4" />}>
               <Input
+                className="h-11"
                 value={customer}
                 onChange={(e) => setCustomer(e.target.value)}
                 placeholder="e.g. Rohan Sharma"
               />
             </Field>
+
             <Field label="Mobile Number" icon={<Phone className="w-4 h-4" />}>
               <Input
+                className="h-11"
                 value={mobile}
-                onChange={(e) => setMobile(e.target.value)}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (mobileRegex.test(value) || value === "") {
+                    setMobile(value);
+                  }
+                }}
                 placeholder="Enter mobile number"
                 inputMode="numeric"
+                maxLength={10}
               />
             </Field>
           </div>
+
+          {/* Reserved space */}
+          <div className="mt-4 min-h-[44px]">
+            {matched && (
+              <div
+                className={`text-xs flex items-center justify-between rounded-lg px-3 py-2 ${
+                  matched.quantity <= matched.restockQuantity
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
+                }`}
+              >
+                <span className="font-medium truncate">{matched.name}</span>
+                <span>
+                  ₹{matched.billingRate} (incl. {matched.gstRate}% GST) ·{" "} {matched.quantity} in stock
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+        {/* RIGHT */}
+        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col min-h-[170px]">
           <div className="flex items-center gap-2 mb-3">
             <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
               <Package className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
           </div>
-          <div className="space-y-3">
+
+          <div className="space-y-3 flex flex-col">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field
                 label="Product Name"
                 icon={<Package2 className="w-4 h-4" />}
               >
-                <Input
-                  value={productName}
-                  onChange={(e) => setProductName(e.target.value)}
-                  placeholder="Search by name"
-                  list="product-names"
-                />
-                <datalist id="product-names">
-                  {inventory.map((i) => (
-                    <option key={i.id} value={i.name} />
-                  ))}
-                </datalist>
+                <div className="relative w-full">
+                  <Input
+                    className="h-11 w-full"
+                    value={query}
+                    onChange={(e) => {
+                      const value = e.target.value;
+
+                      setQuery(value);
+                      setShowDropdown(true);
+
+                      if (value.trim() === "") {
+                        setSelectedId(null);
+                        setProductIndex("");
+                      } else {
+                        setSelectedId(null); // user typing manually → reset selection
+                        setProductIndex("");
+                      }
+                    }}
+                    onFocus={() => setShowDropdown(true)}
+                    onClick={() => setShowDropdown(true)}
+                    onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
+                    placeholder="Search by name"
+                  />
+
+                  {showDropdown && filtered.length > 0 && (
+                    <div className="absolute top-full left-0 w-full z-50 bg-card border border-border border-t-0 rounded-t-sm rounded-b-lg shadow-lg max-h-48 overflow-auto scrollbar-hide">
+                      {filtered.map((item) => {
+                        const isSelected = item.id === selectedId;
+
+                        return (
+                          <div
+                            key={item.id}
+                            onClick={() => {
+                              setQuery(item.name);
+                              setProductIndex(item.id);
+                              setSelectedId(item.id);
+                              setShowDropdown(false);
+                            }}
+                            className={`px-3 py-2 text-sm cursor-pointer ${
+                              isSelected
+                                ? "bg-primary text-primary-foreground font-medium"
+                                : "hover:bg-primary/10"
+                            }`}
+                          >
+                            {item.name}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </Field>
               <Field label="Product Index" icon={<Hash className="w-4 h-4" />}>
                 <Input
+                  className="h-11"
                   value={productIndex}
                   onChange={(e) => setProductIndex(e.target.value)}
                   placeholder="e.g. DE-001"
@@ -221,31 +324,30 @@ const Billing = () => {
               </Field>
             </div>
 
-            <div className="grid sm:grid-cols-[1fr_auto] gap-4 items-end">
+            {/* Push bottom */}
+            <div className="grid sm:grid-cols-2 gap-4 items-end mt-auto">
               <Field label="Quantity">
                 <Input
+                  className="h-11 w-full"
                   value={qty}
-                  onChange={(e) => setQty(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (/^\d*$/.test(value)) {
+                      setQty(value);
+                    }
+                  }}
                   placeholder="0"
                   inputMode="numeric"
                 />
               </Field>
+
               <Button
                 onClick={addItem}
-                className="h-11 rounded-full px-6 shadow-glow gradient-primary text-primary-foreground hover:opacity-95"
+                className="w-full md:w-auto md:ml-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
               >
                 <Plus className="w-4 h-4 mr-1" /> Add
               </Button>
             </div>
-
-            {matched && (
-              <div className="text-xs flex items-center justify-between rounded-lg bg-accent text-accent-foreground px-3 py-2">
-                <span className="font-medium truncate">{matched.name}</span>
-                <span>
-                  ₹{matched.billingRate} · GST {matched.gstRate}% · {matched.quantity} in stock
-                </span>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -262,32 +364,32 @@ const Billing = () => {
           </span>
         </div>
         <div className="overflow-x-auto max-h-[60vh] md:max-h-[55vh] overflow-y-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">
                 <th className="text-left font-semibold px-4 py-1.5 w-24">
-                  S. No.
+                  Sr.
                 </th>
                 <th className="text-left font-semibold px-4 py-1.5">Item</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-28">
-                  Rate
+                  Rate (₹)
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-20">
                   Qty
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-28">
-                  CGST
+                  CGST (₹)
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-28">
-                  SGST
+                  SGST (₹)
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">
-                  Amount
+                  Amount (₹)
                 </th>
                 <th className="w-12"></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody className="[&_tr]:h-7 [&_td]:py-1">
               {rows.map((row, idx) => {
                 const item = row;
                 const lineCgst = item ? getLineCgstAmount(item) : 0;
@@ -309,28 +411,28 @@ const Billing = () => {
                       )}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `₹${item.rate.toFixed(2)}` : ""}
+                      {item ? `${item.rate.toFixed(2)}` : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
                       {item ? item.qty : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `₹${lineCgst.toFixed(2)}` : ""}
+                      {item ? `${lineCgst.toFixed(2)}` : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `₹${lineSgst.toFixed(2)}` : ""}
+                      {item ? `${lineSgst.toFixed(2)}` : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right font-semibold tabular-nums">
-                      {item ? `₹${lineTotal.toFixed(2)}` : ""}
+                      {item ? `${lineTotal.toFixed(2)}` : ""}
                     </td>
                     <td className="px-2 py-1.5">
                       {item && (
                         <button
                           aria-label="Remove"
                           onClick={() => removeItem(item.id)}
-                          className="w-7 h-7 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-smooth flex items-center justify-center"
+                          className="w-5 h-5 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-smooth flex items-center justify-center"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
                         </button>
                       )}
                     </td>

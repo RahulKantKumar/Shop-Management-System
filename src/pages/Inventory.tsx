@@ -23,7 +23,7 @@ const Inventory = () => {
 
   const totalSkus = inventory.length;
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
-  const lowStock = inventory.filter((i) => i.quantity < 20).length;
+  const lowStock = inventory.filter((i) => i.quantity <= i.restockQuantity).length;
   const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
 
   const filtered = useMemo(() => {
@@ -62,7 +62,8 @@ const Inventory = () => {
       inventoryRate: ir,
       billingRate: br,
       gstRate: gst,
-      quantity: qty + restockQty,
+      quantity: qty,
+      restockQuantity: restockQty,
     });
     toast.success("Inventory updated");
     setProductId("");
@@ -107,7 +108,7 @@ const Inventory = () => {
       )}
 
       {/* Add form */}
-      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface pb-6 md:pb-6">
         <div className="flex items-center gap-2 ">
           <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
@@ -165,14 +166,14 @@ const Inventory = () => {
           </div>
         </div>
         <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[42vh] overflow-y-auto">
-          <table className="w-full text-sm">
+          <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">
                 <th className="text-left font-semibold px-4 py-1.5 w-28">ID</th>
                 <th className="text-left font-semibold px-4 py-1.5">Product</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-36">Inventory Rate</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-28">GST</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-36">Inventory Rate (₹)</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate (₹)</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">GST (%)</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">Quantity</th>
               </tr>
             </thead>
@@ -185,37 +186,37 @@ const Inventory = () => {
                 </tr>
               )}
               {filtered.map((i) => {
-                const low = i.quantity < 20;
+                const low = i.quantity <= i.restockQuantity;
                 const out = i.quantity === 0;
                 return (
-                  <tr key={i.id} className="border-b border-border last:border-0 hover:bg-accent/30 transition-smooth">
+                  <tr key={i.id} className="h-7 border-b border-border last:border-0 hover:bg-accent/30 transition-smooth [&>td]:py-1">
                     <td className="px-4 py-1.5">
-                      <span className="font-mono text-xs px-2 py-1 rounded-md bg-secondary/10 text-foreground/80">
+                      <span className="font-mono px-2 py-0.5 rounded-md bg-secondary/10 text-foreground/80">
                         {i.id}
                       </span>
                     </td>
                     <td className="px-4 py-1.5 font-medium">{i.name}</td>
                     <td className="px-4 py-1.5 text-right tabular-nums text-muted-foreground">
-                      ₹{i.inventoryRate.toFixed(2)}
+                      {i.inventoryRate.toFixed(2)}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums font-semibold">
-                      ₹{i.billingRate.toFixed(2)}
+                      {i.billingRate.toFixed(2)}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums text-muted-foreground">
-                      {i.gstRate.toFixed(2)}%
+                      {i.gstRate.toFixed(2)}
                     </td>
                     <td className="px-4 py-1.5 text-right">
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums",
+                          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold tabular-nums",
                           out
                             ? "bg-destructive/10 text-destructive"
                             : low
-                            ? "bg-primary/15 text-secondary"
+                            ? "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
                             : "bg-success/10 text-[hsl(var(--success))]"
                         )}
                       >
-                        <span className={cn("w-1.5 h-1.5 rounded-full", out ? "bg-destructive" : low ? "bg-primary" : "bg-[hsl(var(--success))]")} />
+                        <span className={cn("w-1.5 h-1.5 rounded-full", out ? "bg-destructive" : low ? "bg-yellow-500" : "bg-[hsl(var(--success))]")} />
                         {i.quantity}
                       </span>
                     </td>
