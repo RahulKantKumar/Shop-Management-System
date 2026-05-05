@@ -4,11 +4,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useStore, BillItem } from "@/store/useStore";
-import { Plus, Printer, Trash2, Receipt, User, Phone, Package2, Hash } from "lucide-react";
+import type { InvoicePDFData } from "@/components/InvoicePDF";
+import { Plus, Download, Trash2, Receipt, User, Phone, Package2, Hash, Package } from "lucide-react";
 import { toast } from "sonner";
 
 const Billing = () => {
   const inventory = useStore((state) => state.inventory);
+  const bills = useStore((state) => state.bills);
   const recordBill = useStore((state) => state.recordBill);
   const consumeStock = useStore((state) => state.consumeStock);
   const [customer, setCustomer] = useState("");
@@ -18,6 +20,7 @@ const Billing = () => {
   const [qty, setQty] = useState("");
   const [discount, setDiscount] = useState("");
   const [items, setItems] = useState<BillItem[]>([]);
+  const [isCreatingPdf, setIsCreatingPdf] = useState(false);
 
   const matched = useMemo(() => {
     if (productIndex.trim()) {
@@ -34,7 +37,16 @@ const Billing = () => {
   const subtotal = items.reduce((s, i) => s + i.rate * i.qty, 0);
   const discountPct = Math.max(0, Math.min(100, Number(discount) || 0));
   const discountAmt = (subtotal * discountPct) / 100;
-  const total = subtotal - discountAmt;
+  const taxableValue = Math.max(0, subtotal - discountAmt);
+  const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
+  const getLineTaxableAmount = (item: BillItem) => item.rate * item.qty * discountMultiplier;
+  const getLineCgstAmount = (item: BillItem) =>
+    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+  const getLineSgstAmount = (item: BillItem) =>
+    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+  const cgstAmount = items.reduce((sum, item) => sum + getLineCgstAmount(item), 0);
+  const sgstAmount = items.reduce((sum, item) => sum + getLineSgstAmount(item), 0);
+  const total = taxableValue + cgstAmount + sgstAmount;
 
   const addItem = () => {
     if (!matched)
@@ -58,6 +70,7 @@ const Billing = () => {
           id: matched.id,
           name: matched.name,
           rate: matched.billingRate,
+          gstRate: matched.gstRate,
           qty: q,
         },
       ];
@@ -65,26 +78,67 @@ const Billing = () => {
     setProductName("");
     setProductIndex("");
     setQty("");
-    toast.success(`Added ${matched.name}`);
   };
 
   const removeItem = (id: string) =>
     setItems((p) => p.filter((i) => i.id !== id));
 
-  const printBill = () => {
+  const createPdfBill = async () => {
     if (!items.length) return toast.error("Add items to the bill first.");
     if (!customer.trim()) return toast.error("Enter customer name.");
-    items.forEach((i) => consumeStock(i.id, i.qty));
-    recordBill({ customer, total });
-    toast.success("Bill recorded. Opening print preview…");
-    setTimeout(() => window.print(), 200);
-    setItems([]);
-    setCustomer("");
-    setMobile("");
-    setDiscount("");
+
+    const invoiceId = `INV-${1000 + bills.length + 1}`;
+    const invoiceDate = new Date().toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+    const invoiceData: InvoicePDFData = {
+      invoiceId,
+      date: invoiceDate,
+      customerName: customer.trim(),
+      phone: mobile.trim(),
+      items,
+      subtotal,
+      discountPct,
+      discountAmount: discountAmt,
+      taxableValue,
+      cgstAmount,
+      sgstAmount,
+      total,
+    };
+
+    try {
+      setIsCreatingPdf(true);
+      const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
+        import("@react-pdf/renderer"),
+        import("@/components/InvoicePDF"),
+      ]);
+      const blob = await pdf(<InvoicePDF data={invoiceData} />).toBlob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${invoiceId}-${customer.trim().replace(/\s+/g, "-")}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+
+      items.forEach((i) => consumeStock(i.id, i.qty));
+      recordBill({ customer: customer.trim(), total });
+      toast.success("GST invoice PDF created and bill recorded.");
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not create the invoice PDF.");
+    } finally {
+      setIsCreatingPdf(false);
+    }
   };
 
-  const rows = [ ...items, ...Array.from({ length: Math.max(0, 8 - items.length) }),];
+  const rows: Array<BillItem | undefined> = [
+    ...items,
+    ...Array.from({ length: Math.max(0, 8 - items.length) }, () => undefined),
+  ];
 
   return (
     <AppShell
@@ -94,7 +148,12 @@ const Billing = () => {
         <Button
           variant="outline"
           className="rounded-full"
-          onClick={() => setItems([])}
+          onClick={() => {
+            setItems([]);
+            setCustomer("");
+            setMobile("");
+            setDiscount("");
+          }}
         >
           <Trash2 className="w-4 h-4 mr-2" /> Clear
         </Button>
@@ -131,7 +190,7 @@ const Billing = () => {
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
           <div className="flex items-center gap-2 mb-3">
             <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-              <Package2 className="w-4 h-4" />
+              <Package className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
           </div>
@@ -183,7 +242,7 @@ const Billing = () => {
               <div className="text-xs flex items-center justify-between rounded-lg bg-accent text-accent-foreground px-3 py-2">
                 <span className="font-medium truncate">{matched.name}</span>
                 <span>
-                  ₹{matched.billingRate} · {matched.quantity} in stock
+                  ₹{matched.billingRate} · GST {matched.gstRate}% · {matched.quantity} in stock
                 </span>
               </div>
             )}
@@ -216,6 +275,12 @@ const Billing = () => {
                 <th className="text-right font-semibold px-4 py-1.5 w-20">
                   Qty
                 </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">
+                  CGST
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">
+                  SGST
+                </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">
                   Amount
                 </th>
@@ -224,7 +289,12 @@ const Billing = () => {
             </thead>
             <tbody>
               {rows.map((row, idx) => {
-                const item = row as BillItem | undefined;
+                const item = row;
+                const lineCgst = item ? getLineCgstAmount(item) : 0;
+                const lineSgst = item ? getLineSgstAmount(item) : 0;
+                const lineTotal = item
+                  ? getLineTaxableAmount(item) + lineCgst + lineSgst
+                  : 0;
                 return (
                   <tr
                     key={item?.id ?? `empty-${idx}`}
@@ -244,8 +314,14 @@ const Billing = () => {
                     <td className="px-4 py-1.5 text-right tabular-nums">
                       {item ? item.qty : ""}
                     </td>
+                    <td className="px-4 py-1.5 text-right tabular-nums">
+                      {item ? `₹${lineCgst.toFixed(2)}` : ""}
+                    </td>
+                    <td className="px-4 py-1.5 text-right tabular-nums">
+                      {item ? `₹${lineSgst.toFixed(2)}` : ""}
+                    </td>
                     <td className="px-4 py-1.5 text-right font-semibold tabular-nums">
-                      {item ? `₹${(item.rate * item.qty).toFixed(2)}` : ""}
+                      {item ? `₹${lineTotal.toFixed(2)}` : ""}
                     </td>
                     <td className="px-2 py-1.5">
                       {item && (
@@ -311,10 +387,12 @@ const Billing = () => {
 
             {/* BUTTON */}
             <Button
-              onClick={printBill}
+              onClick={createPdfBill}
+              disabled={isCreatingPdf}
               className="w-full sm:w-auto shrink-0 h-10 px-5 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow text-base font-semibold whitespace-nowrap"
             >
-              <Printer className="w-4 h-4 mr-2" /> Print
+              <Download className="w-4 h-4 mr-2" />
+              {isCreatingPdf ? "Creating..." : "Create PDF"}
             </Button>
           </div>
         </div>

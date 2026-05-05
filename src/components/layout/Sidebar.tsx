@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { Home, Receipt, Package } from "lucide-react";
+import { Home, Receipt, Package, Store } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { cn } from "@/lib/utils";
 
@@ -51,13 +51,18 @@ export const Sidebar = () => {
       </nav>
 
       <div className="hidden lg:block p-4 border-t border-sidebar-border">
-        <div className="rounded-xl p-3 bg-sidebar-accent/40">
-          <p className="text-[11px] uppercase tracking-wider text-sidebar-foreground/60">
-            Shop
-          </p>
-          <p className="text-sm font-semibold text-sidebar-foreground mt-0.5">
-            Main Branch
-          </p>
+        <div className="rounded-xl p-3 bg-sidebar-accent/40 flex items-center gap-3">
+          <span className="w-9 h-9 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <Store className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-[11px] uppercase tracking-wider text-sidebar-foreground/60">
+              Shop
+            </p>
+            <p className="text-sm font-semibold text-sidebar-foreground mt-0.5 truncate">
+              Jaganpura Branch
+            </p>
+          </div>
         </div>
       </div>
     </aside>

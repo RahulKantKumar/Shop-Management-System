@@ -15,7 +15,9 @@ const Inventory = () => {
   const [productName, setProductName] = useState("");
   const [inventoryRate, setInventoryRate] = useState("");
   const [billingRate, setBillingRate] = useState("");
+  const [gstRate, setGstRate] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [restockQuantity, setRestockQuantity] = useState("");
   const [search, setSearch] = useState("");
   const [showStats, setShowStats] = useState(false);
 
@@ -34,23 +36,42 @@ const Inventory = () => {
 
   const submit = () => {
     if (!productName.trim()) return toast.error("Product name is required.");
+    if (!productId.trim()) return toast.error("Product ID is required.");
+    if (!quantity.trim()) return toast.error("Quantity is required.");
+    if (!restockQuantity.trim()) return toast.error("Restock quantity is required.");
+    if (!inventoryRate.trim()) return toast.error("Inventory rate is required.");
+    if (!billingRate.trim()) return toast.error("Billing rate is required.");
+    if (!gstRate.trim()) return toast.error("GST rate is required.");
+
     const ir = Number(inventoryRate);
     const br = Number(billingRate);
+    const gst = Number(gstRate);
     const qty = Number(quantity);
-    if (!ir || !br || !qty) return toast.error("Fill rates and quantity.");
+    const restockQty = Number(restockQuantity);
+    if (!Number.isFinite(qty) || qty <= 0) return toast.error("Enter a valid quantity.");
+    if (!Number.isFinite(restockQty) || restockQty < 0) {
+      return toast.error("Enter a valid restock quantity.");
+    }
+    if (!Number.isFinite(ir) || ir <= 0) return toast.error("Enter a valid inventory rate.");
+    if (!Number.isFinite(br) || br <= 0) return toast.error("Enter a valid billing rate.");
+    if (!Number.isFinite(gst) || gst < 0) return toast.error("Enter a valid GST rate.");
+
     addInventoryItem({
-      id: productId.trim() || undefined as any,
+      id: productId.trim(),
       name: productName.trim(),
       inventoryRate: ir,
       billingRate: br,
-      quantity: qty,
+      gstRate: gst,
+      quantity: qty + restockQty,
     });
     toast.success("Inventory updated");
     setProductId("");
     setProductName("");
     setInventoryRate("");
     setBillingRate("");
+    setGstRate("");
     setQuantity("");
+    setRestockQuantity("");
   };
 
   return (
@@ -63,7 +84,7 @@ const Inventory = () => {
           variant="outline"
           onClick={() => setShowStats((visible) => !visible)}
           aria-pressed={showStats}
-          className="h-10 rounded-full px-4 border-primary/30 bg-primary/10 text-foreground hover:bg-primary/20 hover:text-foreground"
+          className="h-10 rounded-full px-4 border-border bg-white/10 text-foreground hover:bg-primary/20 hover:text-foreground"
         >
           {showStats ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           {showStats ? "Stats" : "Stats"}
@@ -93,21 +114,27 @@ const Inventory = () => {
           </span>
           <h3 className="font-semibold">Add / Restock Product</h3>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-          <Field label="Product Id">
-            <Input value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="Auto-generated" />
-          </Field>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <Field label="Product Name">
-            <Input value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. LED Bulb 9W" />
+            <Input required value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. LED Bulb 9W" />
+          </Field>
+          <Field label="Product Id">
+            <Input required value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="Product ID" />
           </Field>
           <Field label="Quantity">
-            <Input value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="numeric" />
+            <Input required value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="numeric" />
+          </Field>
+          <Field label="Restock Quantity">
+            <Input required value={restockQuantity} onChange={(e) => setRestockQuantity(e.target.value)} placeholder="0" inputMode="numeric" />
           </Field>
           <Field label="Inventory Rate (₹)">
-            <Input value={inventoryRate} onChange={(e) => setInventoryRate(e.target.value)} placeholder="Cost price" inputMode="decimal" />
+            <Input required value={inventoryRate} onChange={(e) => setInventoryRate(e.target.value)} placeholder="Cost price" inputMode="decimal" />
           </Field>
           <Field label="Billing Rate (₹)">
-            <Input value={billingRate} onChange={(e) => setBillingRate(e.target.value)} placeholder="Selling price" inputMode="decimal" />
+            <Input required value={billingRate} onChange={(e) => setBillingRate(e.target.value)} placeholder="Selling price" inputMode="decimal" />
+          </Field>
+          <Field label="GST Rate (%)">
+            <Input required value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="e.g. 18" inputMode="decimal" />
           </Field>
           <div className="flex items-end">
             <Button
@@ -137,7 +164,7 @@ const Inventory = () => {
             />
           </div>
         </div>
-        <div className="overflow-x-auto max-h-[60vh] md:max-h-[42vh] overflow-y-auto">
+        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[42vh] overflow-y-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-primary text-primary-foreground">
@@ -145,13 +172,14 @@ const Inventory = () => {
                 <th className="text-left font-semibold px-4 py-1.5">Product</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-36">Inventory Rate</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">GST</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">Quantity</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
                     No products match your search.
                   </td>
                 </tr>
@@ -172,6 +200,9 @@ const Inventory = () => {
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums font-semibold">
                       ₹{i.billingRate.toFixed(2)}
+                    </td>
+                    <td className="px-4 py-1.5 text-right tabular-nums text-muted-foreground">
+                      {i.gstRate.toFixed(2)}%
                     </td>
                     <td className="px-4 py-1.5 text-right">
                       <span
