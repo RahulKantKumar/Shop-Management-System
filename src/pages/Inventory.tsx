@@ -3,14 +3,20 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useStore } from "@/store/useStore";
-import { Plus, Search, Package, TrendingUp, AlertTriangle, Boxes, Eye, EyeOff } from "lucide-react";
+import { Plus, Search, Package, TrendingUp, AlertTriangle, Boxes, Eye, EyeOff, Pencil, Save, X } from "lucide-react";
+import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { db } from "@/database/db";
+import { addInventoryItem, updateInventoryItem } from "@/services/inventory";
+import type { InventoryItem } from "@/database/db";
 
 const Inventory = () => {
-  const inventory = useStore((state) => state.inventory);
-  const addInventoryItem = useStore((state) => state.addInventoryItem);
+  const inventoryData = useLiveQuery(
+    () => db.inventory.toArray(),
+    []
+  );
+  const inventory = useMemo(() => inventoryData ?? [], [inventoryData]);
   const [productId, setProductId] = useState("");
   const [productName, setProductName] = useState("");
   const [inventoryRate, setInventoryRate] = useState("");
@@ -20,6 +26,7 @@ const Inventory = () => {
   const [restockQuantity, setRestockQuantity] = useState("");
   const [search, setSearch] = useState("");
   const [showStats, setShowStats] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const totalSkus = inventory.length;
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
@@ -34,7 +41,31 @@ const Inventory = () => {
     );
   }, [inventory, search]);
 
-  const submit = () => {
+  const isEditing = editingId !== null;
+
+  const clearForm = () => {
+    setProductId("");
+    setProductName("");
+    setInventoryRate("");
+    setBillingRate("");
+    setGstRate("");
+    setQuantity("");
+    setRestockQuantity("");
+    setEditingId(null);
+  };
+
+  const editItem = (item: InventoryItem) => {
+    setEditingId(item.id);
+    setProductId(item.id);
+    setProductName(item.name);
+    setInventoryRate(String(item.inventoryRate));
+    setBillingRate(String(item.billingRate));
+    setGstRate(String(item.gstRate));
+    setQuantity(String(item.quantity));
+    setRestockQuantity(String(item.restockQuantity));
+  };
+
+  const submit = async () => {
     if (!productName.trim()) return toast.error("Product name is required.");
     if (!productId.trim()) return toast.error("Product ID is required.");
     if (!quantity.trim()) return toast.error("Quantity is required.");
@@ -48,7 +79,9 @@ const Inventory = () => {
     const gst = Number(gstRate);
     const qty = Number(quantity);
     const restockQty = Number(restockQuantity);
-    if (!Number.isFinite(qty) || qty <= 0) return toast.error("Enter a valid quantity.");
+    if (!Number.isFinite(qty) || qty < 0 || (!isEditing && qty <= 0)) {
+      return toast.error("Enter a valid quantity.");
+    }
     if (!Number.isFinite(restockQty) || restockQty < 0) {
       return toast.error("Enter a valid restock quantity.");
     }
@@ -56,7 +89,7 @@ const Inventory = () => {
     if (!Number.isFinite(br) || br <= 0) return toast.error("Enter a valid billing rate.");
     if (!Number.isFinite(gst) || gst < 0) return toast.error("Enter a valid GST rate.");
 
-    addInventoryItem({
+    const item = {
       id: productId.trim(),
       name: productName.trim(),
       inventoryRate: ir,
@@ -64,15 +97,27 @@ const Inventory = () => {
       gstRate: gst,
       quantity: qty,
       restockQuantity: restockQty,
-    });
-    toast.success("Inventory updated");
-    setProductId("");
-    setProductName("");
-    setInventoryRate("");
-    setBillingRate("");
-    setGstRate("");
-    setQuantity("");
-    setRestockQuantity("");
+    };
+
+    try {
+      if (isEditing) {
+        await updateInventoryItem(item, editingId);
+        toast.success("Product updated");
+      } else {
+        await addInventoryItem(item);
+        toast.success("Inventory updated");
+      }
+
+      clearForm();
+    } catch (error) {
+      if (error instanceof Error && error.message === "DUPLICATE_PRODUCT_ID") {
+        toast.error("A product with this ID already exists.");
+        return;
+      }
+
+      console.error(error);
+      toast.error("Could not save inventory item.");
+    }
   };
 
   return (
@@ -113,7 +158,9 @@ const Inventory = () => {
           <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
           </span>
-          <h3 className="font-semibold">Add / Restock Product</h3>
+          <h3 className="font-semibold">
+            {isEditing ? "Edit Product" : "Add / Restock Product"}
+          </h3>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <Field label="Product Name">
@@ -138,12 +185,29 @@ const Inventory = () => {
             <Input required value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="e.g. 18" inputMode="decimal" />
           </Field>
           <div className="flex items-end">
-            <Button
-              onClick={submit}
-              className="w-full md:w-auto md:ml-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
-            >
-              <Plus className="w-4 h-4 mr-1" /> Add
-            </Button>
+            <div className="flex w-full justify-end gap-2">
+              {isEditing && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearForm}
+                  className="h-11 rounded-full px-4"
+                >
+                  <X className="w-4 h-4 mr-1" /> Cancel
+                </Button>
+              )}
+              <Button
+                onClick={submit}
+                className="w-full md:w-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
+              >
+                {isEditing ? (
+                  <Save className="w-4 h-4 mr-1" />
+                ) : (
+                  <Plus className="w-4 h-4 mr-1" />
+                )}
+                {isEditing ? "Save" : "Add"}
+              </Button>
+            </div>
           </div>
         </div>
       </section>
@@ -175,12 +239,13 @@ const Inventory = () => {
                 <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate (₹)</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-28">GST (%)</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">Quantity</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-20">Edit</th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-12 text-center text-muted-foreground">
+                  <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
                     No products match your search.
                   </td>
                 </tr>
@@ -189,7 +254,13 @@ const Inventory = () => {
                 const low = i.quantity <= i.restockQuantity;
                 const out = i.quantity === 0;
                 return (
-                  <tr key={i.id} className="h-7 border-b border-border last:border-0 hover:bg-accent/30 transition-smooth [&>td]:py-1">
+                  <tr
+                    key={i.id}
+                    className={cn(
+                      "h-7 border-b border-border last:border-0 hover:bg-accent/30 transition-smooth [&>td]:py-1",
+                      editingId === i.id && "bg-primary/10"
+                    )}
+                  >
                     <td className="px-4 py-1.5">
                       <span className="font-mono px-2 py-0.5 rounded-md bg-secondary/10 text-foreground/80">
                         {i.id}
@@ -219,6 +290,18 @@ const Inventory = () => {
                         <span className={cn("w-1.5 h-1.5 rounded-full", out ? "bg-destructive" : low ? "bg-yellow-500" : "bg-[hsl(var(--success))]")} />
                         {i.quantity}
                       </span>
+                    </td>
+                    <td className="px-4 py-1.5 text-right">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => editItem(i)}
+                        aria-label={`Edit ${i.name}`}
+                        className="h-5 w-5 rounded-full text-muted-foreground hover:text-primary"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
                     </td>
                   </tr>
                 );

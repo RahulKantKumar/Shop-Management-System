@@ -3,8 +3,12 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useStore, BillItem } from "@/store/useStore";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
+import type { BillItem } from "@/store/useStore";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/database/db";
+import { consumeStock } from "@/services/inventory";
+import { saveBill } from "@/services/billing";
 import {
   Plus,
   Download,
@@ -19,13 +23,13 @@ import {
 import { toast } from "sonner";
 
 const Billing = () => {
-  const inventory = useStore((state) => state.inventory);
-  const bills = useStore((state) => state.bills);
-  const recordBill = useStore((state) => state.recordBill);
-  const consumeStock = useStore((state) => state.consumeStock);
+  const inventoryData = useLiveQuery(() => db.inventory.toArray(), []);
+  const inventory = useMemo(() => inventoryData ?? [], [inventoryData]);
+  const billsData = useLiveQuery(() => db.bills.toArray(), []);
+  const bills = useMemo(() => billsData ?? [], [billsData]);
+
   const [customer, setCustomer] = useState("");
   const [mobile, setMobile] = useState("");
-  const [productName, setProductName] = useState("");
   const [productIndex, setProductIndex] = useState("");
   const [qty, setQty] = useState("");
   const [discount, setDiscount] = useState("");
@@ -33,7 +37,7 @@ const Billing = () => {
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
   const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const selectedItem = inventory.find((i) => i.id === selectedId);
 
@@ -43,33 +47,41 @@ const Billing = () => {
         (i) => i.id.toLowerCase() === productIndex.trim().toLowerCase(),
       );
     }
-    if (productName.trim()) {
+
+    if (query.trim()) {
       return inventory.find((i) =>
-        i.name.toLowerCase().includes(productName.trim().toLowerCase()),
+        i.name.toLowerCase().includes(query.trim().toLowerCase()),
       );
     }
+
     return undefined;
-  }, [inventory, productName, productIndex]);
+  }, [inventory, query, productIndex]);
 
   const subtotal = items.reduce((s, i) => s + i.rate * i.qty, 0);
   const discountPct = Math.max(0, Math.min(100, Number(discount) || 0));
   const discountAmt = (subtotal * discountPct) / 100;
   const taxableValue = Math.max(0, subtotal - discountAmt);
   const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
+
   const getLineTaxableAmount = (item: BillItem) =>
     item.rate * item.qty * discountMultiplier;
+
   const getLineCgstAmount = (item: BillItem) =>
     (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+
   const getLineSgstAmount = (item: BillItem) =>
     (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+
   const cgstAmount = items.reduce(
     (sum, item) => sum + getLineCgstAmount(item),
     0,
   );
+
   const sgstAmount = items.reduce(
     (sum, item) => sum + getLineSgstAmount(item),
     0,
   );
+
   const total = taxableValue + cgstAmount + sgstAmount;
   const mobileRegex = /^[5-9]\d{0,9}$/;
   const isExactSelected = selectedItem && query === selectedItem.name;
@@ -79,22 +91,48 @@ const Billing = () => {
         item.name.toLowerCase().includes(query.toLowerCase()),
       );
 
+  const resetForm = () => {
+    setItems([]);
+    setCustomer("");
+    setMobile("");
+    setDiscount("");
+    setQuery("");
+    setProductIndex("");
+    setQty("");
+    setSelectedId(null);
+  };
+
   const addItem = () => {
-    if (!matched)
+    if (!matched) {
       return toast.error("No matching product. Try the Product Index.");
+    }
+
     const q = Number(qty);
-    if (!q || q <= 0) return toast.error("Enter a valid quantity.");
+
+    if (!q || q <= 0) {
+      return toast.error("Enter a valid quantity.");
+    }
+
     const existingQty = items.find((p) => p.id === matched.id)?.qty ?? 0;
-    if (q + existingQty > matched.quantity)
+
+    if (q + existingQty > matched.quantity) {
       return toast.error(`Only ${matched.quantity} in stock.`);
+    }
 
     setItems((prev) => {
       const existing = prev.find((p) => p.id === matched.id);
+
       if (existing) {
         return prev.map((p) =>
-          p.id === matched.id ? { ...p, qty: p.qty + q } : p,
+          p.id === matched.id
+            ? {
+                ...p,
+                qty: p.qty + q,
+              }
+            : p,
         );
       }
+
       return [
         ...prev,
         {
@@ -106,17 +144,24 @@ const Billing = () => {
         },
       ];
     });
-    setProductName("");
+
+    setQuery("");
     setProductIndex("");
     setQty("");
+    setSelectedId(null);
   };
 
   const removeItem = (id: string) =>
     setItems((p) => p.filter((i) => i.id !== id));
 
   const createPdfBill = async () => {
-    if (!items.length) return toast.error("Add items to the bill first.");
-    if (!customer.trim()) return toast.error("Enter customer name.");
+    if (!items.length) {
+      return toast.error("Add items to the bill first.");
+    }
+
+    if (!customer.trim()) {
+      return toast.error("Enter customer name.");
+    }
 
     const invoiceId = `INV-${1000 + bills.length + 1}`;
     const invoiceDate = new Date().toLocaleDateString("en-IN", {
@@ -124,6 +169,7 @@ const Billing = () => {
       month: "2-digit",
       year: "numeric",
     });
+
     const invoiceData: InvoicePDFData = {
       invoiceId,
       date: invoiceDate,
@@ -141,23 +187,36 @@ const Billing = () => {
 
     try {
       setIsCreatingPdf(true);
+
       const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
         import("@react-pdf/renderer"),
         import("@/components/InvoicePDF"),
       ]);
+
       const blob = await pdf(<InvoicePDF data={invoiceData} />).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
+
       link.href = url;
       link.download = `${invoiceId}-${customer.trim().replace(/\s+/g, "-")}.pdf`;
+
       document.body.appendChild(link);
       link.click();
       link.remove();
+
       window.setTimeout(() => URL.revokeObjectURL(url), 30000);
 
-      items.forEach((i) => consumeStock(i.id, i.qty));
-      recordBill({ customer: customer.trim(), total });
+      await Promise.all(items.map((i) => consumeStock(i.id, i.qty)));
+
+      await saveBill({
+        id: invoiceId,
+        customer: customer.trim(),
+        total,
+        date: new Date().toISOString(),
+      });
+
       toast.success("GST invoice PDF created and bill recorded.");
+      resetForm();
     } catch (error) {
       console.error(error);
       toast.error("Could not create the invoice PDF.");
@@ -174,25 +233,14 @@ const Billing = () => {
   return (
     <AppShell
       title="Billing"
-      subtitle="Generate a customer bill — pull items straight from inventory."
+      subtitle="Generate a customer bill - pull items straight from inventory."
       actions={
-        <Button
-          variant="outline"
-          className="rounded-full"
-          onClick={() => {
-            setItems([]);
-            setCustomer("");
-            setMobile("");
-            setDiscount("");
-          }}
-        >
+        <Button variant="outline" className="rounded-full" onClick={resetForm}>
           <Trash2 className="w-4 h-4 mr-2" /> Clear
         </Button>
       }
     >
-      {/* Customer + product capture */}
       <section className="grid lg:grid-cols-2 gap-5 items-stretch">
-        {/* LEFT */}
         <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface flex flex-col min-h-[170px]">
           <div className="flex items-center gap-2 mb-4">
             <span className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
@@ -217,6 +265,7 @@ const Billing = () => {
                 value={mobile}
                 onChange={(e) => {
                   const value = e.target.value;
+
                   if (mobileRegex.test(value) || value === "") {
                     setMobile(value);
                   }
@@ -228,7 +277,6 @@ const Billing = () => {
             </Field>
           </div>
 
-          {/* Reserved space */}
           <div className="mt-4 min-h-[44px]">
             {matched && (
               <div
@@ -240,14 +288,14 @@ const Billing = () => {
               >
                 <span className="font-medium truncate">{matched.name}</span>
                 <span>
-                  ₹{matched.billingRate} (incl. {matched.gstRate}% GST) ·{" "} {matched.quantity} in stock
+                  ₹{matched.billingRate} (incl. {matched.gstRate}% GST) -{" "}
+                  {matched.quantity} in stock
                 </span>
               </div>
             )}
           </div>
         </div>
 
-        {/* RIGHT */}
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col min-h-[170px]">
           <div className="flex items-center gap-2 mb-3">
             <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
@@ -271,14 +319,8 @@ const Billing = () => {
 
                       setQuery(value);
                       setShowDropdown(true);
-
-                      if (value.trim() === "") {
-                        setSelectedId(null);
-                        setProductIndex("");
-                      } else {
-                        setSelectedId(null); // user typing manually → reset selection
-                        setProductIndex("");
-                      }
+                      setSelectedId(null);
+                      setProductIndex("");
                     }}
                     onFocus={() => setShowDropdown(true)}
                     onClick={() => setShowDropdown(true)}
@@ -292,39 +334,43 @@ const Billing = () => {
                         const isSelected = item.id === selectedId;
 
                         return (
-                          <div
+                          <button
                             key={item.id}
+                            type="button"
                             onClick={() => {
                               setQuery(item.name);
                               setProductIndex(item.id);
                               setSelectedId(item.id);
                               setShowDropdown(false);
                             }}
-                            className={`px-3 py-2 text-sm cursor-pointer ${
+                            className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
                               isSelected
                                 ? "bg-primary text-primary-foreground font-medium"
                                 : "hover:bg-primary/10"
                             }`}
                           >
                             {item.name}
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
                   )}
                 </div>
               </Field>
+
               <Field label="Product Index" icon={<Hash className="w-4 h-4" />}>
                 <Input
                   className="h-11"
                   value={productIndex}
-                  onChange={(e) => setProductIndex(e.target.value)}
+                  onChange={(e) => {
+                    setProductIndex(e.target.value);
+                    setSelectedId(null);
+                  }}
                   placeholder="e.g. DE-001"
                 />
               </Field>
             </div>
 
-            {/* Push bottom */}
             <div className="grid sm:grid-cols-2 gap-4 items-end mt-auto">
               <Field label="Quantity">
                 <Input
@@ -332,6 +378,7 @@ const Billing = () => {
                   value={qty}
                   onChange={(e) => {
                     const value = e.target.value;
+
                     if (/^\d*$/.test(value)) {
                       setQty(value);
                     }
@@ -352,7 +399,6 @@ const Billing = () => {
         </div>
       </section>
 
-      {/* Items table */}
       <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
         <div className="flex items-center justify-between px-5 md:px-6 py-4 border-b border-border bg-secondary/[0.02]">
           <div className="flex items-center gap-2">
@@ -363,6 +409,7 @@ const Billing = () => {
             {items.length} item{items.length === 1 ? "" : "s"}
           </span>
         </div>
+
         <div className="overflow-x-auto max-h-[60vh] md:max-h-[55vh] overflow-y-auto">
           <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
@@ -397,6 +444,7 @@ const Billing = () => {
                 const lineTotal = item
                   ? getLineTaxableAmount(item) + lineCgst + lineSgst
                   : 0;
+
                 return (
                   <tr
                     key={item?.id ?? `empty-${idx}`}
@@ -407,23 +455,23 @@ const Billing = () => {
                     </td>
                     <td className="px-4 py-1.5 font-medium">
                       {item?.name ?? (
-                        <span className="text-muted-foreground/40">—</span>
+                        <span className="text-muted-foreground/40">-</span>
                       )}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `${item.rate.toFixed(2)}` : ""}
+                      {item ? item.rate.toFixed(2) : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
                       {item ? item.qty : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `${lineCgst.toFixed(2)}` : ""}
+                      {item ? lineCgst.toFixed(2) : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right tabular-nums">
-                      {item ? `${lineSgst.toFixed(2)}` : ""}
+                      {item ? lineSgst.toFixed(2) : ""}
                     </td>
                     <td className="px-4 py-1.5 text-right font-semibold tabular-nums">
-                      {item ? `${lineTotal.toFixed(2)}` : ""}
+                      {item ? lineTotal.toFixed(2) : ""}
                     </td>
                     <td className="px-2 py-1.5">
                       {item && (
@@ -444,9 +492,7 @@ const Billing = () => {
         </div>
       </section>
 
-      {/* Totals */}
       <section className="mt-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        {/* DISCOUNT */}
         <div className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Discount (%)
@@ -465,12 +511,10 @@ const Billing = () => {
           </span>
         </div>
 
-        {/* RIGHT SIDE (COMPACT TOTAL CARD) */}
         <div className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
           <div className="absolute -top-6 -right-6 w-24 h-24 bg-primary/20 blur-2xl rounded-full" />
 
           <div className="relative flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 xl:gap-8">
-            {/* NUMBERS */}
             <div className="grid grid-cols-2 gap-4 sm:flex sm:items-center sm:gap-7 flex-1 min-w-0">
               <div className="min-w-0 sm:min-w-[140px]">
                 <p className="text-xs uppercase opacity-70">Subtotal</p>
@@ -487,7 +531,6 @@ const Billing = () => {
               </div>
             </div>
 
-            {/* BUTTON */}
             <Button
               onClick={createPdfBill}
               disabled={isCreatingPdf}

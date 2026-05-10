@@ -1,11 +1,13 @@
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { useStore } from "@/store/useStore";
+import { db } from "@/database/db";
+import { useLiveQuery } from "dexie-react-hooks";
 import { Receipt, Package, ArrowUpRight, Zap, TrendingUp, Boxes } from "lucide-react";
 
 const Home = () => {
-  const inventory = useStore((state) => state.inventory);
-  const bills = useStore((state) => state.bills);
+  const inventory = useLiveQuery(() => db.inventory.toArray(), []) ?? [];
+  const bills =
+    useLiveQuery(() => db.bills.orderBy("date").reverse().toArray(), []) ?? [];
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
   const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
   const revenue = bills.reduce((s, b) => s + b.total, 0);

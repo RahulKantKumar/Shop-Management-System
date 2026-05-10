@@ -164,19 +164,20 @@ const styles = StyleSheet.create({
 
 /* HELPERS */
 
-const formatCurrency = (val) =>
+const formatCurrency = (val: number) =>
   `Rs. ${val.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
   })}`;
 
-const formatNumber = (val) =>
+const formatNumber = (val: number) =>
   val.toLocaleString("en-IN", {
     minimumFractionDigits: 2,
   });
 
-const formatTax = (amount, rate) => `${amount.toFixed(2)} @${rate / 2}%`;
+const formatTax = (amount: number, rate: number) =>
+  `${amount.toFixed(2)} @${rate / 2}%`;
 
-const getFilledItems = (items) => {
+const getFilledItems = (items: BillItem[]): Array<BillItem | null> => {
   const emptyRows = Array.from({
     length: MAX_ROWS - items.length,
   }).map(() => null);
@@ -249,11 +250,11 @@ const InvoicePDF = ({ data }: { data: InvoicePDFData }) => (
             <Text style={[styles.cell, styles.serial]}>Sr.</Text>
             <Text style={[styles.cell, styles.item]}>Item Description</Text>
             <Text style={[styles.cell, styles.rate]}>Rate</Text>
+            <Text style={[styles.cell, styles.qty]}>Qty</Text>
             <Text style={[styles.cell, styles.tax]}>CGST</Text>
             <Text style={[styles.cell, styles.tax]}>SGST</Text>
-            <Text style={[styles.cell, styles.qty]}>Qty</Text>
             <Text style={[styles.cell, styles.amount, styles.lastCell]}>
-              Amount (₹)
+              Amount (Rs.)
             </Text>
           </View>
 
@@ -264,9 +265,9 @@ const InvoicePDF = ({ data }: { data: InvoicePDFData }) => (
                   <Text style={[styles.cell, styles.serial]}>{index + 1}</Text>
                   <Text style={[styles.cell, styles.item]}></Text>
                   <Text style={[styles.cell, styles.rate]}></Text>
-                  <Text style={[styles.cell, styles.tax]}></Text>
-                  <Text style={[styles.cell, styles.tax]}></Text>
                   <Text style={[styles.cell, styles.qty]}></Text>
+                  <Text style={[styles.cell, styles.tax]}></Text>
+                  <Text style={[styles.cell, styles.tax]}></Text>
                   <Text
                     style={[styles.cell, styles.amount, styles.lastCell]}
                   ></Text>
@@ -308,8 +309,8 @@ const InvoicePDF = ({ data }: { data: InvoicePDFData }) => (
           <View style={[styles.verticalSeparator, { left: "6%" }]} />
           <View style={[styles.verticalSeparator, { left: "44%" }]} />
           <View style={[styles.verticalSeparator, { left: "54%" }]} />
-          <View style={[styles.verticalSeparator, { left: "67%" }]} />
-          <View style={[styles.verticalSeparator, { left: "80%" }]} />
+          <View style={[styles.verticalSeparator, { left: "61%" }]} />
+          <View style={[styles.verticalSeparator, { left: "74%" }]} />
           <View style={[styles.verticalSeparator, { left: "87%" }]} />
         </View>
       </View>
