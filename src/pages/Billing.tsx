@@ -3,6 +3,13 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
 import type { BillItem } from "@/store/useStore";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -33,6 +40,7 @@ const Billing = () => {
   const [productIndex, setProductIndex] = useState("");
   const [qty, setQty] = useState("");
   const [discount, setDiscount] = useState("");
+  const [paymentMode, setPaymentMode] = useState("UPI");
   const [items, setItems] = useState<BillItem[]>([]);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
   const [query, setQuery] = useState("");
@@ -96,6 +104,7 @@ const Billing = () => {
     setCustomer("");
     setMobile("");
     setDiscount("");
+    setPaymentMode("UPI");
     setQuery("");
     setProductIndex("");
     setQty("");
@@ -169,12 +178,19 @@ const Billing = () => {
       month: "2-digit",
       year: "numeric",
     });
+    const invoiceTime = new Date().toLocaleTimeString("en-IN", {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    });
+    const invoiceDateWithTime = `${invoiceDate} ${invoiceTime}`;
 
     const invoiceData: InvoicePDFData = {
       invoiceId,
-      date: invoiceDate,
+      date: invoiceDateWithTime,
       customerName: customer.trim(),
       phone: mobile.trim(),
+      paymentMode,
       items,
       subtotal,
       discountPct,
@@ -216,7 +232,6 @@ const Billing = () => {
       });
 
       toast.success("GST invoice PDF created and bill recorded.");
-      resetForm();
     } catch (error) {
       console.error(error);
       toast.error("Could not create the invoice PDF.");
@@ -410,7 +425,7 @@ const Billing = () => {
           </span>
         </div>
 
-        <div className="overflow-x-auto max-h-[60vh] md:max-h-[55vh] overflow-y-auto">
+        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[34vh] overflow-y-auto">
           <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">
@@ -451,7 +466,7 @@ const Billing = () => {
                     className="border-b border-border last:border-0 hover:bg-accent/30 transition-smooth"
                   >
                     <td className="px-4 py-1.5 text-muted-foreground tabular-nums">
-                      {idx + 1}
+                      {item ? idx + 1 : ""}
                     </td>
                     <td className="px-4 py-1.5 font-medium">
                       {item?.name ?? (
@@ -509,6 +524,23 @@ const Billing = () => {
           <span className="text-sm text-muted-foreground whitespace-nowrap">
             − ₹{discountAmt.toFixed(2)}
           </span>
+
+          <div className="h-8 w-px bg-border hidden sm:block" />
+
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+            Payment Mode
+          </Label>
+
+          <Select value={paymentMode} onValueChange={setPaymentMode}>
+            <SelectTrigger className="w-28 h-9 text-sm">
+              <SelectValue placeholder="UPI" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="UPI">UPI</SelectItem>
+              <SelectItem value="Card">Card</SelectItem>
+              <SelectItem value="Cash">Cash</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">

@@ -1,13 +1,38 @@
-import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
+import {
+  Document,
+  Font,
+  Image,
+  Page,
+  StyleSheet,
+  Text,
+  View,
+} from "@react-pdf/renderer";
 import type { BillItem } from "@/store/useStore";
+import logo from "@/assets/logo_dark.png";
 
 const MAX_ROWS = 15;
+const CURRENCY_SYMBOL = "\u20B9";
+
+Font.register({
+  family: "NotoSans",
+  fonts: [
+    {
+      src: "/fonts/NotoSans-Regular.ttf",
+      fontWeight: "normal",
+    },
+    {
+      src: "/fonts/NotoSans-Bold.ttf",
+      fontWeight: "bold",
+    },
+  ],
+});
 
 export interface InvoicePDFData {
   invoiceId: string;
   date: string;
   customerName: string;
   phone: string;
+  paymentMode: string;
   items: BillItem[];
   subtotal: number;
   discountPct: number;
@@ -20,83 +45,96 @@ export interface InvoicePDFData {
 
 const styles = StyleSheet.create({
   page: {
-    padding: 22,
-    fontSize: 8.5,
-    fontFamily: "Helvetica",
+    padding: 20,
+    fontSize: 8.2,
+    fontFamily: "NotoSans",
     color: "#000",
   },
 
   title: {
-    textAlign: "center",
-    fontSize: 13,
-    fontWeight: "bold",
-    marginBottom: 8,
-    letterSpacing: 1,
-  },
-
-  sectionBox: {
-    borderWidth: 1.2,
-    borderColor: "#000",
-    marginBottom: 8,
-  },
-
-  row: {
-    flexDirection: "row",
-  },
-
-  half: {
-    width: "50%",
-    padding: 8,
-  },
-
-  rightBorder: {
-    borderRightWidth: 1,
-    borderRightColor: "#000",
-  },
-
-  bottomBorder: {
-    borderBottomWidth: 1,
-    borderBottomColor: "#000",
-  },
-
-  labelRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginBottom: 2,
-  },
-
-  businessName: {
     fontSize: 14,
     fontWeight: "bold",
-  },
-
-  sectionTitle: {
-    fontSize: 9,
-    fontWeight: "bold",
-    marginBottom: 4,
+    letterSpacing: 0.8,
     textTransform: "uppercase",
   },
 
-  /* TABLE */
+  sectionBox: {
+    borderWidth: 1,
+    borderColor: "#000",
+    marginBottom: 7,
+  },
+
+  businessName: {
+    fontSize: 20,
+    fontWeight: "bold",
+    marginBottom: 3,
+    color: "#111827",
+  },
+
+  sectionTitle: {
+    fontSize: 8.5,
+    fontWeight: "bold",
+    marginBottom: 3,
+  },
+
+  /* ---------- TABLE ---------- */
+
   tableHeader: {
+    width: "100%",
     flexDirection: "row",
-    borderBottomWidth: 1.5,
+    borderBottomWidth: 1,
     borderBottomColor: "#000",
+    backgroundColor: "#FFBF05",
     paddingVertical: 4,
+    paddingHorizontal: 3,
+    fontWeight: "bold",
+  },
+
+  headerCenter: {
+    textAlign: "center",
   },
 
   tableRow: {
+    width: "100%",
     flexDirection: "row",
-    minHeight: 18,
+    minHeight: 15,
     alignItems: "center",
   },
 
   cell: {
     paddingVertical: 3,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
   },
 
-  lastCell: {
+  /* COLUMN WIDTHS */
+
+  serial: {
+    width: "6%",
+    textAlign: "center",
+  },
+
+  item: {
+    width: "56%",
+  },
+
+  rate: {
+    width: "8%",
+    textAlign: "center",
+  },
+
+  qty: {
+    width: "8%",
+    textAlign: "center",
+  },
+
+  gst: {
+    width: "8%",
+    textAlign: "center",
+  },
+
+  amount: {
+    width: "14%",
+    textAlign: "right",
     borderRightWidth: 0,
   },
 
@@ -108,251 +146,479 @@ const styles = StyleSheet.create({
     backgroundColor: "#000",
   },
 
-  serial: { width: "6%" },
-  item: { width: "38%" },
-  rate: { width: "10%", textAlign: "right" },
-  qty: { width: "7%", textAlign: "right" },
-  tax: { width: "13%", textAlign: "right" },
-  amount: { width: "13%", textAlign: "right" },
-
-  currencyNote: {
-    fontSize: 8,
-    textAlign: "right",
-    marginBottom: 4,
-  },
+  /* ---------- TOTALS ---------- */
 
   totalsWrapper: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    marginTop: 8,
+    marginTop: 6,
   },
 
   totalsBox: {
-    width: "45%",
+    width: "38%",
     borderWidth: 1,
     borderColor: "#000",
+  },
+
+  totalAmountWords: {
+    width: "62%",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+  },
+
+  amountWords: {
+    marginTop: 7,
+    fontWeight: "bold",
+    fontSize: 8,
   },
 
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    padding: 5,
-    borderBottomWidth: 1,
-    borderBottomColor: "#ddd",
+    paddingVertical: 4,
+    paddingHorizontal: 6,
   },
 
   grandTotal: {
-    fontWeight: "bold",
-    fontSize: 10,
-    backgroundColor: "#f3f4f6",
-  },
-
-  footer: {
-    marginTop: 14,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-
-  signature: {
     borderTopWidth: 1,
     borderTopColor: "#000",
-    paddingTop: 20,
-    width: "35%",
-    textAlign: "center",
+    marginTop: 2,
+    paddingTop: 5,
+    fontSize: 10,
+    fontWeight: "bold",
+  },
+
+  /* ---------- FOOTER ---------- */
+
+  footer: {
+    marginTop: 32,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    borderTopWidth: 1,
+    borderTopColor: "#000",
+    paddingTop: 8,
+  },
+
+  declaration: {
+    width: "60%",
+    fontSize: 8,
+    lineHeight: 1.6,
+  },
+
+  signatureWrap: {
+    width: "28%",
+    alignItems: "center",
+    justifyContent: "flex-end",
+  },
+
+  signatureLine: {
+    width: "100%",
+    borderTopWidth: 1,
+    borderTopColor: "#000",
+    marginTop: 26,
+  },
+
+  signatureText: {
+    marginTop: 4,
+    fontSize: 8,
+  },
+
+  /* ---------- HEADER ADDITIONS ---------- */
+
+  topBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 6,
+    fontSize: 8,
+    color: "#374151",
+  },
+
+  copyLabel: {
+    fontSize: 7.5,
+    textTransform: "uppercase",
+    letterSpacing: 0.7,
+  },
+
+  invoiceHeader: {
+    borderWidth: 1,
+    borderColor: "#111827",
+    marginBottom: 7,
+  },
+
+  brandRow: {
+    flexDirection: "row",
+    paddingVertical: 10,
+    paddingHorizontal: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#D1D5DB",
+  },
+
+  companyBlock: {
+    width: "74%",
+    paddingRight: 12,
+  },
+
+  companyTagline: {
+    fontSize: 8,
+    color: "#FFBF05",
+    marginBottom: 7,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+
+  companyDetailText: {
+    fontSize: 8,
+    color: "#000",
+    lineHeight: 1.55,
+    marginBottom: 1,
+  },
+
+  boldText: {
+    fontWeight: "bold",
+  },
+
+  logoBlock: {
+    width: "26%",
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+
+  logo: {
+    width: 112,
+    height: 82,
+    objectFit: "contain",
+  },
+
+  invoiceBadge: {
+    marginTop: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 7,
+    color: "#111827",
+    fontSize: 8,
+    fontWeight: "bold",
+    textTransform: "uppercase",
+  },
+
+  transactionStrip: {
+    flexDirection: "row",
+    backgroundColor: "#F9FAFB",
+  },
+
+  transactionItem: {
+    width: "25%",
+    paddingVertical: 7,
+    paddingHorizontal: 8,
+    borderRightWidth: 1,
+    borderRightColor: "#D1D5DB",
+  },
+
+  transactionItemLast: {
+    borderRightWidth: 0,
+  },
+
+  transactionLabel: {
+    fontSize: 6.8,
+    color: "#6B7280",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    marginBottom: 2,
+  },
+
+  transactionValue: {
+    fontSize: 8.5,
+    color: "#111827",
+    fontWeight: "bold",
   },
 });
 
-/* HELPERS */
+const numberToWords = (value: number) => {
+  const units = [
+    "",
+    "One",
+    "Two",
+    "Three",
+    "Four",
+    "Five",
+    "Six",
+    "Seven",
+    "Eight",
+    "Nine",
+    "Ten",
+    "Eleven",
+    "Twelve",
+    "Thirteen",
+    "Fourteen",
+    "Fifteen",
+    "Sixteen",
+    "Seventeen",
+    "Eighteen",
+    "Nineteen",
+  ];
 
-const formatCurrency = (val: number) =>
-  `Rs. ${val.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-  })}`;
+  const tens = [
+    "",
+    "",
+    "Twenty",
+    "Thirty",
+    "Forty",
+    "Fifty",
+    "Sixty",
+    "Seventy",
+    "Eighty",
+    "Ninety",
+  ];
 
-const formatNumber = (val: number) =>
-  val.toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-  });
+  const toWord = (n: number): string => {
+    if (n < 20) {
+      return units[n];
+    }
 
-const formatTax = (amount: number, rate: number) =>
-  `${amount.toFixed(2)} @${rate / 2}%`;
+    if (n < 100) {
+      return `${tens[Math.floor(n / 10)]}${n % 10 ? ` ${units[n % 10]}` : ""}`;
+    }
 
-const getFilledItems = (items: BillItem[]): Array<BillItem | null> => {
-  const emptyRows = Array.from({
-    length: MAX_ROWS - items.length,
-  }).map(() => null);
+    if (n < 1000) {
+      return `${units[Math.floor(n / 100)]} Hundred${n % 100 ? ` ${toWord(n % 100)}` : ""}`;
+    }
 
-  return [...items, ...emptyRows];
+    if (n < 100000) {
+      return `${toWord(Math.floor(n / 1000))} Thousand${n % 1000 ? ` ${toWord(n % 1000)}` : ""}`;
+    }
+
+    if (n < 10000000) {
+      return `${toWord(Math.floor(n / 100000))} Lakh${n % 100000 ? ` ${toWord(n % 100000)}` : ""}`;
+    }
+
+    return `${toWord(Math.floor(n / 10000000))} Crore${n % 10000000 ? ` ${toWord(n % 10000000)}` : ""}`;
+  };
+
+  const integerPart = Math.floor(value);
+  const fractionalPart = Math.round((value - integerPart) * 100);
+  const words = integerPart === 0 ? "Zero" : toWord(integerPart);
+  const paise = fractionalPart ? ` and ${toWord(fractionalPart)} Paise` : "";
+
+  return `${words}${paise} only`;
 };
 
-/* MAIN COMPONENT */
+const formatCurrency = (amount: number) => `${amount.toFixed(2)}`;
 
-const InvoicePDF = ({ data }: { data: InvoicePDFData }) => (
-  <Document>
-    <Page size="A4" style={styles.page}>
-      <Text style={styles.title}>TAX INVOICE</Text>
+const getLineTaxableAmount = (item: BillItem, discountFactor: number) =>
+  item.rate * item.qty * discountFactor;
 
-      {/* HEADER */}
-      <View style={styles.sectionBox}>
-        <View style={[styles.row, styles.bottomBorder]}>
-          <View style={[styles.half, styles.rightBorder]}>
-            <Text style={styles.businessName}>DEV ELECTRICALS</Text>
-            <Text>GSTIN: XXXXXXXX</Text>
-            <Text>Phone: XXXXXXXX</Text>
-            <Text>Address: Your Shop Address</Text>
+const getLineTax = (item: BillItem, discountFactor: number) => {
+  const taxable = getLineTaxableAmount(item, discountFactor);
+  return (taxable * (item.gstRate / 2)) / 100;
+};
+
+interface InvoicePDFProps {
+  data: InvoicePDFData;
+}
+
+const InvoicePDF = ({ data }: InvoicePDFProps) => {
+  const discountFactor =
+    data.subtotal > 0 ? data.taxableValue / data.subtotal : 1;
+
+  const rows = [
+    ...data.items,
+    ...Array.from(
+      { length: Math.max(0, MAX_ROWS - data.items.length) },
+      () => undefined as BillItem | undefined,
+    ),
+  ];
+
+  return (
+    <Document>
+      <Page size="A4" style={styles.page}>
+        <View style={styles.topBar}>
+          <Text style={styles.invoiceBadge}>Original Copy</Text>
+          <Text style={[styles.title, styles.invoiceBadge]}>Tax Invoice</Text>
+        </View>
+
+        <View style={styles.invoiceHeader}>
+          <View style={styles.brandRow}>
+            <View style={styles.companyBlock}>
+              <Text style={styles.businessName}>DEV ELECTRICALS</Text>
+              <Text style={styles.companyTagline}>
+                Electrical & Hardware Solutions
+              </Text>
+              <View>
+                <Text style={styles.companyDetailText}>
+                  <Text style={styles.boldText}>GSTIN:</Text> XXXXXXXX
+                </Text>
+                <Text style={styles.companyDetailText}>
+                  <Text style={styles.boldText}>Phone:</Text> +91 9770285441
+                </Text>
+                <Text style={styles.companyDetailText}>
+                  <Text style={styles.boldText}>Address:</Text> Dev Electricals,
+                  Jaganpura Road, Bashudev Nagar,{"\n"}
+                  Bhogipur, Saidani Chak, Patna, Bihar 800027
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.logoBlock}>
+              <Image src={logo} style={styles.logo} />
+            </View>
           </View>
 
-          <View style={styles.half}>
-            <View style={styles.labelRow}>
-              <Text>Invoice No</Text>
-              <Text>{data.invoiceId}</Text>
+          <View style={styles.transactionStrip}>
+            <View style={styles.transactionItem}>
+              <Text style={styles.transactionLabel}>Invoice No</Text>
+              <Text style={styles.transactionValue}>{data.invoiceId}</Text>
             </View>
-            <View style={styles.labelRow}>
-              <Text>Date</Text>
-              <Text>{data.date}</Text>
+            <View style={styles.transactionItem}>
+              <Text style={styles.transactionLabel}>Date</Text>
+              <Text style={styles.transactionValue}>{data.date}</Text>
             </View>
-            <View style={styles.labelRow}>
-              <Text>Place</Text>
-              <Text>Your State</Text>
+            <View style={styles.transactionItem}>
+              <Text style={styles.transactionLabel}>Place of Sale</Text>
+              <Text style={styles.transactionValue}>Patna, Bihar</Text>
+            </View>
+            <View style={[styles.transactionItem, styles.transactionItemLast]}>
+              <Text style={styles.transactionLabel}>Payment Mode</Text>
+              <Text style={styles.transactionValue}>{data.paymentMode}</Text>
             </View>
           </View>
         </View>
 
-        <View style={styles.row}>
-          <View style={[styles.half, styles.rightBorder]}>
-            <Text style={styles.sectionTitle}>Bill To</Text>
-            <Text>{data.customerName}</Text>
-            <Text>{data.phone}</Text>
-          </View>
-
-          <View style={styles.half}>
-            <Text style={styles.sectionTitle}>Summary</Text>
-            <View style={styles.labelRow}>
-              <Text>Taxable</Text>
-              <Text>{formatCurrency(data.taxableValue)}</Text>
-            </View>
-            <View style={styles.labelRow}>                                             
-              <Text>GST</Text>
-              <Text>{formatCurrency(data.cgstAmount + data.sgstAmount)}</Text>
-            </View>
-            <View style={styles.labelRow}>
-              <Text>Total</Text>
-              <Text>{formatCurrency(data.total)}</Text>
-            </View>
-          </View>
+        <View style={[styles.sectionBox, { padding: 7 }]}>
+          <Text style={styles.sectionTitle}>Billed To:</Text>
+          <Text>
+            <Text style={styles.boldText}>Name:</Text> {data.customerName}
+          </Text>
+          <Text>
+            <Text style={styles.boldText}>Phone:</Text> {data.phone}
+          </Text>
         </View>
-      </View>
 
-      {/* TABLE */}
-      <View style={styles.sectionBox}>
-        <View style={{ position: "relative" }}>
+        <View
+          style={[
+            styles.sectionBox,
+            {
+              padding: 0,
+              position: "relative",
+              overflow: "hidden",
+            },
+          ]}
+        >
+          {/* TABLE HEADER */}
           <View style={styles.tableHeader}>
             <Text style={[styles.cell, styles.serial]}>Sr.</Text>
             <Text style={[styles.cell, styles.item]}>Item Description</Text>
-            <Text style={[styles.cell, styles.rate]}>Rate</Text>
-            <Text style={[styles.cell, styles.qty]}>Qty</Text>
-            <Text style={[styles.cell, styles.tax]}>CGST</Text>
-            <Text style={[styles.cell, styles.tax]}>SGST</Text>
-            <Text style={[styles.cell, styles.amount, styles.lastCell]}>
-              Amount (Rs.)
+            <Text style={[styles.cell, styles.rate, styles.headerCenter]}>
+              Rate ({CURRENCY_SYMBOL})
+            </Text>
+            <Text style={[styles.cell, styles.qty, styles.headerCenter]}>
+              Qty
+            </Text>
+            <Text style={[styles.cell, styles.gst, styles.headerCenter]}>
+              GST %
+            </Text>
+            <Text style={[styles.cell, styles.amount]}>
+              Amount ({CURRENCY_SYMBOL})
             </Text>
           </View>
 
-          {getFilledItems(data.items).map((item, index) => {
-            if (!item) {
-              return (
-                <View key={index} style={styles.tableRow}>
-                  <Text style={[styles.cell, styles.serial]}>{index + 1}</Text>
-                  <Text style={[styles.cell, styles.item]}></Text>
-                  <Text style={[styles.cell, styles.rate]}></Text>
-                  <Text style={[styles.cell, styles.qty]}></Text>
-                  <Text style={[styles.cell, styles.tax]}></Text>
-                  <Text style={[styles.cell, styles.tax]}></Text>
-                  <Text
-                    style={[styles.cell, styles.amount, styles.lastCell]}
-                  ></Text>
-                </View>
-              );
-            }
+          <View style={[styles.verticalSeparator, { left: "6%" }]} />
+          <View style={[styles.verticalSeparator, { left: "62%" }]} />
+          <View style={[styles.verticalSeparator, { left: "70%" }]} />
+          <View style={[styles.verticalSeparator, { left: "78%" }]} />
+          <View style={[styles.verticalSeparator, { left: "86%" }]} />
 
-            const taxable = item.rate * item.qty;
-            const cgst = (taxable * item.gstRate) / 200;
-            const sgst = (taxable * item.gstRate) / 200;
-            const total = taxable + cgst + sgst;
+          {rows.map((item, index) => {
+            const lineTaxable = item
+              ? getLineTaxableAmount(item, discountFactor)
+              : 0;
+
+            const cgst = item ? getLineTax(item, discountFactor) : 0;
+            const sgst = item ? getLineTax(item, discountFactor) : 0;
+            const lineTotal = item ? lineTaxable + cgst + sgst : undefined;
 
             return (
-              <View key={item.id} style={styles.tableRow}>
-                <Text
-                  style={[styles.cell, styles.serial, { fontWeight: "bold" }]}
-                >
-                  {index + 1}
+              <View style={styles.tableRow} key={`row-${index}`}>
+                <Text style={[styles.cell, styles.serial]}>
+                  {item ? index + 1 : ""}
                 </Text>
-                <Text style={[styles.cell, styles.item]}>{item.name}</Text>
+                <Text style={[styles.cell, styles.item]}>
+                  {item?.name ?? ""}
+                </Text>
                 <Text style={[styles.cell, styles.rate]}>
-                  {formatNumber(item.rate)}
+                  {item ? formatCurrency(item.rate) : ""}
                 </Text>
-                <Text style={[styles.cell, styles.qty]}>{item.qty}</Text>
-                <Text style={[styles.cell, styles.tax]}>
-                  {formatTax(cgst, item.gstRate)}
+                <Text style={[styles.cell, styles.qty]}>{item?.qty ?? ""}</Text>
+                <Text style={[styles.cell, styles.gst]}>
+                  {item ? item.gstRate.toString() : ""}
                 </Text>
-                <Text style={[styles.cell, styles.tax]}>
-                  {formatTax(sgst, item.gstRate)}
-                </Text>
-                <Text style={[styles.cell, styles.amount, styles.lastCell]}>
-                  {formatNumber(total)}
+                <Text style={[styles.cell, styles.amount]}>
+                  {item && lineTotal ? formatCurrency(lineTotal) : ""}
                 </Text>
               </View>
             );
           })}
-
-          {/* vertical separators for continuous column borders */}
-          <View style={[styles.verticalSeparator, { left: "6%" }]} />
-          <View style={[styles.verticalSeparator, { left: "44%" }]} />
-          <View style={[styles.verticalSeparator, { left: "54%" }]} />
-          <View style={[styles.verticalSeparator, { left: "61%" }]} />
-          <View style={[styles.verticalSeparator, { left: "74%" }]} />
-          <View style={[styles.verticalSeparator, { left: "87%" }]} />
         </View>
-      </View>
 
-      {/* TOTALS */}
-      <View style={styles.totalsWrapper}>
-        <View style={styles.totalsBox}>
-          <View style={styles.totalRow}>
-            <Text>Subtotal</Text>
-            <Text>{formatCurrency(data.subtotal)}</Text>
-          </View>
-
-          {data.discountPct > 0 && data.discountAmount > 0 && (
-            <View style={styles.totalRow}>
-              <Text>Discount ({data.discountPct}%)</Text>
-              <Text>- {formatCurrency(data.discountAmount)}</Text>
+        <View wrap={false}>
+          <View style={styles.totalsWrapper}>
+            <View style={styles.totalAmountWords}>
+              <Text style={styles.amountWords}>
+                {numberToWords(data.total)}
+              </Text>
             </View>
-          )}
+            <View style={styles.totalsBox}>
+              <View style={styles.totalRow}>
+                <Text>Subtotal</Text>
+                <Text>{formatCurrency(data.subtotal)}</Text>
+              </View>
 
-          <View style={styles.totalRow}>
-            <Text>Tax</Text>
-            <Text>{formatCurrency(data.taxableValue)}</Text>
+              {data.discountPct > 0 && data.discountAmount > 0 && (
+                <View style={styles.totalRow}>
+                  <Text>Discount ({data.discountPct}%)</Text>
+                  <Text>- {formatCurrency(data.discountAmount)}</Text>
+                </View>
+              )}
+
+              <View style={styles.totalRow}>
+                <Text>Taxable Value</Text>
+                <Text>{formatCurrency(data.taxableValue)}</Text>
+              </View>
+
+              <View style={styles.totalRow}>
+                <Text>CGST</Text>
+                <Text>{formatCurrency(data.cgstAmount)}</Text>
+              </View>
+
+              <View style={styles.totalRow}>
+                <Text>SGST</Text>
+                <Text>{formatCurrency(data.sgstAmount)}</Text>
+              </View>
+
+              <View style={[styles.totalRow, styles.grandTotal]}>
+                <Text>Net Total</Text>
+                <Text>{formatCurrency(data.total)}</Text>
+              </View>
+            </View>
           </View>
 
-          <View style={[styles.totalRow, styles.grandTotal]}>
-            <Text>Grand Total</Text>
-            <Text>{formatCurrency(data.total)}</Text>
+          <View style={styles.footer}>
+            <View style={styles.declaration}>
+              <Text>
+                Easy replacement and return support available as per store policy.
+              </Text>
+              <Text>This is a computer generated GST invoice.</Text>
+              <Text>Subject to local jurisdiction only.</Text>
+            </View>
+
+            <View style={styles.signatureWrap}>
+              <Text>For DEV ELECTRICALS</Text>
+              <View style={styles.signatureLine} />
+              <Text style={styles.signatureText}>Authorised Signatory</Text>
+            </View>
           </View>
         </View>
-      </View>
-
-      {/* FOOTER */}
-      <View style={styles.footer}>
-        <View>
-          <Text>Goods once sold will not be taken back.</Text>
-          <Text>This is a computer generated invoice.</Text>
-        </View>
-
-        <Text style={styles.signature}>Authorised Signatory</Text>
-      </View>
-    </Page>
-  </Document>
-);
+      </Page>
+    </Document>
+  );
+};
 
 export default InvoicePDF;
