@@ -8,8 +8,34 @@ export interface BillItem {
   qty: number;
 }
 
+interface BillingDraft {
+  customer: string;
+  mobile: string;
+  productIndex: string;
+  qty: string;
+  discount: string;
+  paymentMode: string;
+  query: string;
+  selectedId: string | null;
+  items: BillItem[];
+}
+
+interface InventoryDraft {
+  productId: string;
+  productName: string;
+  inventoryRate: string;
+  billingRate: string;
+  gstRate: string;
+  quantity: string;
+  restockQuantity: string;
+  search: string;
+  editingId: string | null;
+}
+
 interface AppState {
   currentBillItems: BillItem[];
+  billingDraft: BillingDraft;
+  inventoryDraft: InventoryDraft;
 
   addBillItem: (item: BillItem) => void;
 
@@ -18,10 +44,44 @@ interface AppState {
   clearBill: () => void;
 
   updateBillQty: (id: string, qty: number) => void;
+
+  setBillingDraft: (draft: Partial<BillingDraft>) => void;
+
+  resetBillingDraft: () => void;
+
+  setInventoryDraft: (draft: Partial<InventoryDraft>) => void;
+
+  resetInventoryDraft: () => void;
 }
+
+const emptyBillingDraft: BillingDraft = {
+  customer: "",
+  mobile: "",
+  productIndex: "",
+  qty: "",
+  discount: "",
+  paymentMode: "UPI",
+  query: "",
+  selectedId: null,
+  items: [],
+};
+
+const emptyInventoryDraft: InventoryDraft = {
+  productId: "",
+  productName: "",
+  inventoryRate: "",
+  billingRate: "",
+  gstRate: "",
+  quantity: "",
+  restockQuantity: "",
+  search: "",
+  editingId: null,
+};
 
 export const useStore = create<AppState>((set) => ({
   currentBillItems: [],
+  billingDraft: emptyBillingDraft,
+  inventoryDraft: emptyInventoryDraft,
 
   addBillItem: (item) =>
     set((state) => {
@@ -35,7 +95,7 @@ export const useStore = create<AppState>((set) => ({
                   ...i,
                   qty: i.qty + item.qty,
                 }
-              : i,
+              : i
           ),
         };
       }
@@ -58,12 +118,43 @@ export const useStore = create<AppState>((set) => ({
               ...i,
               qty,
             }
-          : i,
+          : i
       ),
     })),
 
   clearBill: () =>
     set({
       currentBillItems: [],
+    }),
+
+  setBillingDraft: (draft) =>
+    set((state) => ({
+      billingDraft: {
+        ...state.billingDraft,
+        ...draft,
+      },
+    })),
+
+  resetBillingDraft: () =>
+    set({
+      billingDraft: {
+        ...emptyBillingDraft,
+        items: [],
+      },
+    }),
+
+  setInventoryDraft: (draft) =>
+    set((state) => ({
+      inventoryDraft: {
+        ...state.inventoryDraft,
+        ...draft,
+      },
+    })),
+
+  resetInventoryDraft: () =>
+    set({
+      inventoryDraft: {
+        ...emptyInventoryDraft,
+      },
     }),
 }));

@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
-import type { BillItem } from "@/store/useStore";
+import { useStore, type BillItem } from "@/store/useStore";
 import { useLiveQuery } from "dexie-react-hooks";
 import { db } from "@/database/db";
 import { consumeStock } from "@/services/inventory";
@@ -35,30 +35,35 @@ const Billing = () => {
   const billsData = useLiveQuery(() => db.bills.toArray(), []);
   const bills = useMemo(() => billsData ?? [], [billsData]);
 
-  const [customer, setCustomer] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [productIndex, setProductIndex] = useState("");
-  const [qty, setQty] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [paymentMode, setPaymentMode] = useState("UPI");
-  const [items, setItems] = useState<BillItem[]>([]);
+  const billingDraft = useStore((state) => state.billingDraft);
+  const setBillingDraft = useStore((state) => state.setBillingDraft);
+  const resetBillingDraft = useStore((state) => state.resetBillingDraft);
   const [isCreatingPdf, setIsCreatingPdf] = useState(false);
-  const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const {
+    customer,
+    mobile,
+    productIndex,
+    qty,
+    discount,
+    paymentMode,
+    items,
+    query,
+    selectedId,
+  } = billingDraft;
 
   const selectedItem = inventory.find((i) => i.id === selectedId);
 
   const matched = useMemo(() => {
     if (productIndex.trim()) {
       return inventory.find(
-        (i) => i.id.toLowerCase() === productIndex.trim().toLowerCase(),
+        (i) => i.id.toLowerCase() === productIndex.trim().toLowerCase()
       );
     }
 
     if (query.trim()) {
       return inventory.find((i) =>
-        i.name.toLowerCase().includes(query.trim().toLowerCase()),
+        i.name.toLowerCase().includes(query.trim().toLowerCase())
       );
     }
 
@@ -82,12 +87,12 @@ const Billing = () => {
 
   const cgstAmount = items.reduce(
     (sum, item) => sum + getLineCgstAmount(item),
-    0,
+    0
   );
 
   const sgstAmount = items.reduce(
     (sum, item) => sum + getLineSgstAmount(item),
-    0,
+    0
   );
 
   const total = taxableValue + cgstAmount + sgstAmount;
@@ -96,19 +101,11 @@ const Billing = () => {
   const filtered = isExactSelected
     ? inventory
     : inventory.filter((item) =>
-        item.name.toLowerCase().includes(query.toLowerCase()),
+        item.name.toLowerCase().includes(query.toLowerCase())
       );
 
   const resetForm = () => {
-    setItems([]);
-    setCustomer("");
-    setMobile("");
-    setDiscount("");
-    setPaymentMode("UPI");
-    setQuery("");
-    setProductIndex("");
-    setQty("");
-    setSelectedId(null);
+    resetBillingDraft();
   };
 
   const addItem = () => {
@@ -128,40 +125,41 @@ const Billing = () => {
       return toast.error(`Only ${matched.quantity} in stock.`);
     }
 
-    setItems((prev) => {
-      const existing = prev.find((p) => p.id === matched.id);
+    const existing = items.find((p) => p.id === matched.id);
 
-      if (existing) {
-        return prev.map((p) =>
+    const nextItems: BillItem[] = existing
+      ? items.map((p) =>
           p.id === matched.id
             ? {
                 ...p,
                 qty: p.qty + q,
               }
-            : p,
-        );
-      }
+            : p
+        )
+      : [
+          ...items,
+          {
+            id: matched.id,
+            name: matched.name,
+            rate: matched.billingRate,
+            gstRate: matched.gstRate,
+            qty: q,
+          },
+        ];
 
-      return [
-        ...prev,
-        {
-          id: matched.id,
-          name: matched.name,
-          rate: matched.billingRate,
-          gstRate: matched.gstRate,
-          qty: q,
-        },
-      ];
+    setBillingDraft({
+      items: nextItems,
+      query: "",
+      productIndex: "",
+      qty: "",
+      selectedId: null,
     });
-
-    setQuery("");
-    setProductIndex("");
-    setQty("");
-    setSelectedId(null);
   };
 
   const removeItem = (id: string) =>
-    setItems((p) => p.filter((i) => i.id !== id));
+    setBillingDraft({
+      items: items.filter((i) => i.id !== id),
+    });
 
   const createPdfBill = async () => {
     if (!items.length) {
@@ -231,6 +229,7 @@ const Billing = () => {
         date: new Date().toISOString(),
       });
 
+      resetBillingDraft();
       toast.success("GST invoice PDF created and bill recorded.");
     } catch (error) {
       console.error(error);
@@ -269,7 +268,11 @@ const Billing = () => {
               <Input
                 className="h-11"
                 value={customer}
-                onChange={(e) => setCustomer(e.target.value)}
+                onChange={(e) =>
+                  setBillingDraft({
+                    customer: e.target.value,
+                  })
+                }
                 placeholder="e.g. Rohan Sharma"
               />
             </Field>
@@ -282,7 +285,9 @@ const Billing = () => {
                   const value = e.target.value;
 
                   if (mobileRegex.test(value) || value === "") {
-                    setMobile(value);
+                    setBillingDraft({
+                      mobile: value,
+                    });
                   }
                 }}
                 placeholder="Enter mobile number"
@@ -332,10 +337,12 @@ const Billing = () => {
                     onChange={(e) => {
                       const value = e.target.value;
 
-                      setQuery(value);
+                      setBillingDraft({
+                        query: value,
+                        selectedId: null,
+                        productIndex: "",
+                      });
                       setShowDropdown(true);
-                      setSelectedId(null);
-                      setProductIndex("");
                     }}
                     onFocus={() => setShowDropdown(true)}
                     onClick={() => setShowDropdown(true)}
@@ -353,9 +360,11 @@ const Billing = () => {
                             key={item.id}
                             type="button"
                             onClick={() => {
-                              setQuery(item.name);
-                              setProductIndex(item.id);
-                              setSelectedId(item.id);
+                              setBillingDraft({
+                                query: item.name,
+                                productIndex: item.id,
+                                selectedId: item.id,
+                              });
                               setShowDropdown(false);
                             }}
                             className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
@@ -378,8 +387,10 @@ const Billing = () => {
                   className="h-11"
                   value={productIndex}
                   onChange={(e) => {
-                    setProductIndex(e.target.value);
-                    setSelectedId(null);
+                    setBillingDraft({
+                      productIndex: e.target.value,
+                      selectedId: null,
+                    });
                   }}
                   placeholder="e.g. DE-001"
                 />
@@ -395,7 +406,9 @@ const Billing = () => {
                     const value = e.target.value;
 
                     if (/^\d*$/.test(value)) {
-                      setQty(value);
+                      setBillingDraft({
+                        qty: value,
+                      });
                     }
                   }}
                   placeholder="0"
@@ -515,7 +528,11 @@ const Billing = () => {
 
           <Input
             value={discount}
-            onChange={(e) => setDiscount(e.target.value)}
+            onChange={(e) =>
+              setBillingDraft({
+                discount: e.target.value,
+              })
+            }
             placeholder="0"
             inputMode="numeric"
             className="w-20 h-9 text-sm"
@@ -531,7 +548,14 @@ const Billing = () => {
             Payment Mode
           </Label>
 
-          <Select value={paymentMode} onValueChange={setPaymentMode}>
+          <Select
+            value={paymentMode}
+            onValueChange={(value) =>
+              setBillingDraft({
+                paymentMode: value,
+              })
+            }
+          >
             <SelectTrigger className="w-28 h-9 text-sm">
               <SelectValue placeholder="UPI" />
             </SelectTrigger>

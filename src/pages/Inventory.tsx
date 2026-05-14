@@ -3,35 +3,57 @@ import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { Plus, Search, Package, TrendingUp, AlertTriangle, Boxes, Eye, EyeOff, Pencil, Save, X } from "lucide-react";
+import {
+  Plus,
+  Search,
+  Package,
+  TrendingUp,
+  AlertTriangle,
+  Boxes,
+  Eye,
+  EyeOff,
+  Pencil,
+  Save,
+  X,
+} from "lucide-react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { db } from "@/database/db";
 import { addInventoryItem, updateInventoryItem } from "@/services/inventory";
 import type { InventoryItem } from "@/database/db";
+import { useStore } from "@/store/useStore";
+
+const integerInputRegex = /^\d*$/;
+const decimalInputRegex = /^\d*\.?\d*$/;
 
 const Inventory = () => {
-  const inventoryData = useLiveQuery(
-    () => db.inventory.toArray(),
-    []
-  );
+  const inventoryData = useLiveQuery(() => db.inventory.toArray(), []);
   const inventory = useMemo(() => inventoryData ?? [], [inventoryData]);
-  const [productId, setProductId] = useState("");
-  const [productName, setProductName] = useState("");
-  const [inventoryRate, setInventoryRate] = useState("");
-  const [billingRate, setBillingRate] = useState("");
-  const [gstRate, setGstRate] = useState("");
-  const [quantity, setQuantity] = useState("");
-  const [restockQuantity, setRestockQuantity] = useState("");
-  const [search, setSearch] = useState("");
+  const inventoryDraft = useStore((state) => state.inventoryDraft);
+  const setInventoryDraft = useStore((state) => state.setInventoryDraft);
   const [showStats, setShowStats] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const {
+    productId,
+    productName,
+    inventoryRate,
+    billingRate,
+    gstRate,
+    quantity,
+    restockQuantity,
+    search,
+    editingId,
+  } = inventoryDraft;
 
   const totalSkus = inventory.length;
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
-  const lowStock = inventory.filter((i) => i.quantity <= i.restockQuantity).length;
-  const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
+  const lowStock = inventory.filter(
+    (i) => i.quantity <= i.restockQuantity
+  ).length;
+  const inventoryValue = inventory.reduce(
+    (s, i) => s + i.inventoryRate * i.quantity,
+    0
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -44,33 +66,39 @@ const Inventory = () => {
   const isEditing = editingId !== null;
 
   const clearForm = () => {
-    setProductId("");
-    setProductName("");
-    setInventoryRate("");
-    setBillingRate("");
-    setGstRate("");
-    setQuantity("");
-    setRestockQuantity("");
-    setEditingId(null);
+    setInventoryDraft({
+      productId: "",
+      productName: "",
+      inventoryRate: "",
+      billingRate: "",
+      gstRate: "",
+      quantity: "",
+      restockQuantity: "",
+      editingId: null,
+    });
   };
 
   const editItem = (item: InventoryItem) => {
-    setEditingId(item.id);
-    setProductId(item.id);
-    setProductName(item.name);
-    setInventoryRate(String(item.inventoryRate));
-    setBillingRate(String(item.billingRate));
-    setGstRate(String(item.gstRate));
-    setQuantity(String(item.quantity));
-    setRestockQuantity(String(item.restockQuantity));
+    setInventoryDraft({
+      editingId: item.id,
+      productId: item.id,
+      productName: item.name,
+      inventoryRate: String(item.inventoryRate),
+      billingRate: String(item.billingRate),
+      gstRate: String(item.gstRate),
+      quantity: String(item.quantity),
+      restockQuantity: String(item.restockQuantity),
+    });
   };
 
   const submit = async () => {
     if (!productName.trim()) return toast.error("Product name is required.");
     if (!productId.trim()) return toast.error("Product ID is required.");
     if (!quantity.trim()) return toast.error("Quantity is required.");
-    if (!restockQuantity.trim()) return toast.error("Restock quantity is required.");
-    if (!inventoryRate.trim()) return toast.error("Inventory rate is required.");
+    if (!restockQuantity.trim())
+      return toast.error("Restock quantity is required.");
+    if (!inventoryRate.trim())
+      return toast.error("Inventory rate is required.");
     if (!billingRate.trim()) return toast.error("Billing rate is required.");
     if (!gstRate.trim()) return toast.error("GST rate is required.");
 
@@ -85,9 +113,12 @@ const Inventory = () => {
     if (!Number.isFinite(restockQty) || restockQty < 0) {
       return toast.error("Enter a valid restock quantity.");
     }
-    if (!Number.isFinite(ir) || ir <= 0) return toast.error("Enter a valid inventory rate.");
-    if (!Number.isFinite(br) || br <= 0) return toast.error("Enter a valid billing rate.");
-    if (!Number.isFinite(gst) || gst < 0) return toast.error("Enter a valid GST rate.");
+    if (!Number.isFinite(ir) || ir <= 0)
+      return toast.error("Enter a valid inventory rate.");
+    if (!Number.isFinite(br) || br <= 0)
+      return toast.error("Enter a valid billing rate.");
+    if (!Number.isFinite(gst) || gst < 0)
+      return toast.error("Enter a valid GST rate.");
 
     const item = {
       id: productId.trim(),
@@ -132,24 +163,41 @@ const Inventory = () => {
           aria-pressed={showStats}
           className="h-10 rounded-full px-4 border-border bg-white/10 text-foreground hover:bg-primary/20 hover:text-foreground"
         >
-          {showStats ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          {showStats ? (
+            <EyeOff className="w-4 h-4" />
+          ) : (
+            <Eye className="w-4 h-4" />
+          )}
           {showStats ? "Stats" : "Stats"}
         </Button>
       }
     >
       {/* Stats */}
       {showStats && (
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
-        <Stat label="SKUs" value={totalSkus.toString()} icon={<Boxes className="w-4 h-4" />} />
-        <Stat label="Units in stock" value={totalUnits.toLocaleString("en-IN")} icon={<Package className="w-4 h-4" />} />
-        <Stat label="Low stock" value={lowStock.toString()} accent="warn" icon={<AlertTriangle className="w-4 h-4" />} />
-        <Stat
-          label="Inventory value"
-          value={`₹${inventoryValue.toLocaleString("en-IN")}`}
-          accent="primary"
-          icon={<TrendingUp className="w-4 h-4" />}
-        />
-      </section>
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
+          <Stat
+            label="SKUs"
+            value={totalSkus.toString()}
+            icon={<Boxes className="w-4 h-4" />}
+          />
+          <Stat
+            label="Units in stock"
+            value={totalUnits.toLocaleString("en-IN")}
+            icon={<Package className="w-4 h-4" />}
+          />
+          <Stat
+            label="Low stock"
+            value={lowStock.toString()}
+            accent="warn"
+            icon={<AlertTriangle className="w-4 h-4" />}
+          />
+          <Stat
+            label="Inventory value"
+            value={`₹${inventoryValue.toLocaleString("en-IN")}`}
+            accent="primary"
+            icon={<TrendingUp className="w-4 h-4" />}
+          />
+        </section>
       )}
 
       {/* Add form */}
@@ -164,25 +212,113 @@ const Inventory = () => {
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           <Field label="Product Name">
-            <Input required value={productName} onChange={(e) => setProductName(e.target.value)} placeholder="e.g. LED Bulb 9W" />
+            <Input
+              required
+              value={productName}
+              onChange={(e) =>
+                setInventoryDraft({
+                  productName: e.target.value,
+                })
+              }
+              placeholder="e.g. LED Bulb 9W"
+            />
           </Field>
           <Field label="Product Id">
-            <Input required value={productId} onChange={(e) => setProductId(e.target.value)} placeholder="Product ID" />
+            <Input
+              required
+              value={productId}
+              onChange={(e) =>
+                setInventoryDraft({
+                  productId: e.target.value,
+                })
+              }
+              placeholder="Product ID"
+            />
           </Field>
           <Field label="Quantity">
-            <Input required value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="0" inputMode="numeric" />
+            <Input
+              required
+              value={quantity}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (integerInputRegex.test(value)) {
+                  setInventoryDraft({
+                    quantity: value,
+                  });
+                }
+              }}
+              placeholder="0"
+              inputMode="numeric"
+            />
           </Field>
           <Field label="Restock Quantity">
-            <Input required value={restockQuantity} onChange={(e) => setRestockQuantity(e.target.value)} placeholder="0" inputMode="numeric" />
+            <Input
+              required
+              value={restockQuantity}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (integerInputRegex.test(value)) {
+                  setInventoryDraft({
+                    restockQuantity: value,
+                  });
+                }
+              }}
+              placeholder="0"
+              inputMode="numeric"
+            />
           </Field>
           <Field label="Inventory Rate (₹)">
-            <Input required value={inventoryRate} onChange={(e) => setInventoryRate(e.target.value)} placeholder="Cost price" inputMode="decimal" />
+            <Input
+              required
+              value={inventoryRate}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (decimalInputRegex.test(value)) {
+                  setInventoryDraft({
+                    inventoryRate: value,
+                  });
+                }
+              }}
+              placeholder="Cost price"
+              inputMode="decimal"
+            />
           </Field>
           <Field label="Billing Rate (₹)">
-            <Input required value={billingRate} onChange={(e) => setBillingRate(e.target.value)} placeholder="Selling price" inputMode="decimal" />
+            <Input
+              required
+              value={billingRate}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (decimalInputRegex.test(value)) {
+                  setInventoryDraft({
+                    billingRate: value,
+                  });
+                }
+              }}
+              placeholder="Selling price"
+              inputMode="decimal"
+            />
           </Field>
           <Field label="GST Rate (%)">
-            <Input required value={gstRate} onChange={(e) => setGstRate(e.target.value)} placeholder="e.g. 18" inputMode="decimal" />
+            <Input
+              required
+              value={gstRate}
+              onChange={(e) => {
+                const value = e.target.value;
+
+                if (decimalInputRegex.test(value)) {
+                  setInventoryDraft({
+                    gstRate: value,
+                  });
+                }
+              }}
+              placeholder="e.g. 18"
+              inputMode="decimal"
+            />
           </Field>
           <div className="flex items-end">
             <div className="flex w-full justify-end gap-2">
@@ -223,7 +359,11 @@ const Inventory = () => {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) =>
+                setInventoryDraft({
+                  search: e.target.value,
+                })
+              }
               placeholder="Search id or product…"
               className="pl-9 h-8"
             />
@@ -235,17 +375,30 @@ const Inventory = () => {
               <tr className="bg-primary text-primary-foreground">
                 <th className="text-left font-semibold px-4 py-1.5 w-28">ID</th>
                 <th className="text-left font-semibold px-4 py-1.5">Product</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-36">Inventory Rate (₹)</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-32">Billing Rate (₹)</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-28">GST (%)</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-32">Quantity</th>
-                <th className="text-right font-semibold px-4 py-1.5 w-20">Edit</th>
+                <th className="text-right font-semibold px-4 py-1.5 w-36">
+                  Inventory Rate (₹)
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">
+                  Billing Rate (₹)
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-28">
+                  GST (%)
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-32">
+                  Quantity
+                </th>
+                <th className="text-right font-semibold px-4 py-1.5 w-20">
+                  Edit
+                </th>
               </tr>
             </thead>
             <tbody>
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-muted-foreground">
+                  <td
+                    colSpan={7}
+                    className="px-4 py-12 text-center text-muted-foreground"
+                  >
                     No products match your search.
                   </td>
                 </tr>
@@ -283,11 +436,20 @@ const Inventory = () => {
                           out
                             ? "bg-destructive/10 text-destructive"
                             : low
-                            ? "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
-                            : "bg-success/10 text-[hsl(var(--success))]"
+                              ? "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
+                              : "bg-success/10 text-[hsl(var(--success))]"
                         )}
                       >
-                        <span className={cn("w-1.5 h-1.5 rounded-full", out ? "bg-destructive" : low ? "bg-yellow-500" : "bg-[hsl(var(--success))]")} />
+                        <span
+                          className={cn(
+                            "w-1.5 h-1.5 rounded-full",
+                            out
+                              ? "bg-destructive"
+                              : low
+                                ? "bg-yellow-500"
+                                : "bg-[hsl(var(--success))]"
+                          )}
+                        />
                         {i.quantity}
                       </span>
                     </td>
@@ -314,9 +476,17 @@ const Inventory = () => {
   );
 };
 
-const Field = ({ label, children }: { label: string; children: React.ReactNode }) => (
+const Field = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) => (
   <div>
-    <Label className="text-xs uppercase tracking-wider text-muted-foreground">{label}</Label>
+    <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+      {label}
+    </Label>
     <div className="mt-1.5">{children}</div>
   </div>
 );
@@ -340,11 +510,21 @@ const Stat = ({
         : "bg-card border-border"
     )}
   >
-    <div className={cn("flex items-center gap-2 text-xs uppercase tracking-wider", accent === "primary" ? "text-primary" : "text-muted-foreground")}>
+    <div
+      className={cn(
+        "flex items-center gap-2 text-xs uppercase tracking-wider",
+        accent === "primary" ? "text-primary" : "text-muted-foreground"
+      )}
+    >
       {icon}
       {label}
     </div>
-    <p className={cn("mt-2 text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk]", accent === "warn" && "text-destructive")}>
+    <p
+      className={cn(
+        "mt-2 text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk]",
+        accent === "warn" && "text-destructive"
+      )}
+    >
       {value}
     </p>
   </div>
