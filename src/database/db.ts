@@ -13,6 +13,8 @@ export interface InventoryItem {
 export interface Bill {
   id: string;
   customer: string;
+  email?: string;
+  address?: string;
   total: number;
   date: string;
 }
