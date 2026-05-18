@@ -306,7 +306,10 @@ const Billing = () => {
 
           <div className="mt-2.5">
             {matched ? (
-              <Field label="Matched Product" icon={<Package2 className="w-4 h-4" />}>
+              <Field
+                label="Matched Product"
+                icon={<Package2 className="w-4 h-4" />}
+              >
                 <MatchedProductStrip item={matched} />
               </Field>
             ) : (

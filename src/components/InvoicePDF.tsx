@@ -486,22 +486,40 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
 
         <View style={[styles.sectionBox, { padding: 7 }]}>
           <Text style={styles.sectionTitle}>Billed To:</Text>
-          <Text>
-            <Text style={styles.boldText}>Name:</Text> {data.customerName}
-          </Text>
-          <Text>
-            <Text style={styles.boldText}>Phone:</Text> {data.phone}
-          </Text>
-          {data.email && (
-            <Text>
-              <Text style={styles.boldText}>Email:</Text> {data.email}
-            </Text>
-          )}
-          {data.address && (
-            <Text>
-              <Text style={styles.boldText}>Address:</Text> {data.address}
-            </Text>
-          )}
+
+          <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+            <View style={{ width: "50%", paddingRight: 6, paddingBottom: 4 }}>
+              <Text>
+                <Text style={styles.boldText}>Name:</Text> {data.customerName}
+              </Text>
+            </View>
+
+            <View style={{ width: "50%", paddingLeft: 6, paddingBottom: 4 }}>
+              <Text>
+                <Text style={styles.boldText}>Phone:</Text> {data.phone}
+              </Text>
+            </View>
+
+            <View style={{ width: "50%", paddingRight: 6 }}>
+              {data.email ? (
+                <Text>
+                  <Text style={styles.boldText}>Email:</Text> {data.email}
+                </Text>
+              ) : (
+                <Text style={{ color: "#6B7280" }}>Email: -</Text>
+              )}
+            </View>
+
+            <View style={{ width: "50%", paddingLeft: 6 }}>
+              {data.address ? (
+                <Text>
+                  <Text style={styles.boldText}>Address:</Text> {data.address}
+                </Text>
+              ) : (
+                <Text style={{ color: "#6B7280" }}>Address: -</Text>
+              )}
+            </View>
+          </View>
         </View>
 
         <View
