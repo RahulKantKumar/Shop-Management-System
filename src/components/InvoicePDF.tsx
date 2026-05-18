@@ -32,6 +32,8 @@ export interface InvoicePDFData {
   date: string;
   customerName: string;
   phone: string;
+  email?: string;
+  address?: string;
   paymentMode: string;
   items: BillItem[];
   subtotal: number;
@@ -490,6 +492,16 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
           <Text>
             <Text style={styles.boldText}>Phone:</Text> {data.phone}
           </Text>
+          {data.email && (
+            <Text>
+              <Text style={styles.boldText}>Email:</Text> {data.email}
+            </Text>
+          )}
+          {data.address && (
+            <Text>
+              <Text style={styles.boldText}>Address:</Text> {data.address}
+            </Text>
+          )}
         </View>
 
         <View

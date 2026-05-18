@@ -11,6 +11,8 @@ export interface BillItem {
 interface BillingDraft {
   customer: string;
   mobile: string;
+  email: string;
+  address: string;
   productIndex: string;
   qty: string;
   discount: string;
@@ -57,6 +59,8 @@ interface AppState {
 const emptyBillingDraft: BillingDraft = {
   customer: "",
   mobile: "",
+  email: "",
+  address: "",
   productIndex: "",
   qty: "",
   discount: "",

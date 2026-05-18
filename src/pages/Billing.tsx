@@ -13,7 +13,7 @@ import {
 import type { InvoicePDFData } from "@/components/InvoicePDF";
 import { useStore, type BillItem } from "@/store/useStore";
 import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/database/db";
+import { db, type InventoryItem } from "@/database/db";
 import { consumeStock } from "@/services/inventory";
 import { saveBill } from "@/services/billing";
 import {
@@ -23,11 +23,14 @@ import {
   Receipt,
   User,
   Phone,
+  Mail,
+  MapPin,
   Package2,
   Hash,
   Package,
 } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 
 const Billing = () => {
   const inventoryData = useLiveQuery(() => db.inventory.toArray(), []);
@@ -43,6 +46,8 @@ const Billing = () => {
   const {
     customer,
     mobile,
+    email,
+    address,
     productIndex,
     qty,
     discount,
@@ -188,6 +193,8 @@ const Billing = () => {
       date: invoiceDateWithTime,
       customerName: customer.trim(),
       phone: mobile.trim(),
+      email: email.trim(),
+      address: address.trim(),
       paymentMode,
       items,
       subtotal,
@@ -225,6 +232,8 @@ const Billing = () => {
       await saveBill({
         id: invoiceId,
         customer: customer.trim(),
+        email: email.trim(),
+        address: address.trim(),
         total,
         date: new Date().toISOString(),
       });
@@ -254,19 +263,18 @@ const Billing = () => {
         </Button>
       }
     >
-      <section className="grid lg:grid-cols-2 gap-5 items-stretch">
-        <div className="rounded-2xl bg-card border border-border shadow-card p-5 md:p-6 gradient-surface flex flex-col min-h-[170px]">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+      <section className="grid lg:grid-cols-2 gap-5 items-start">
+        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
+          <div className="flex items-center gap-2 mb-3">
+            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
               <User className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Customer Details</h3>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             <Field label="Customer Name" icon={<User className="w-4 h-4" />}>
               <Input
-                className="h-11"
                 value={customer}
                 onChange={(e) =>
                   setBillingDraft({
@@ -279,7 +287,6 @@ const Billing = () => {
 
             <Field label="Mobile Number" icon={<Phone className="w-4 h-4" />}>
               <Input
-                className="h-11"
                 value={mobile}
                 onChange={(e) => {
                   const value = e.target.value;
@@ -297,26 +304,43 @@ const Billing = () => {
             </Field>
           </div>
 
-          <div className="mt-4 min-h-[44px]">
-            {matched && (
-              <div
-                className={`text-xs flex items-center justify-between rounded-lg px-3 py-2 ${
-                  matched.quantity <= matched.restockQuantity
-                    ? "bg-destructive/10 text-destructive"
-                    : "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
-                }`}
-              >
-                <span className="font-medium truncate">{matched.name}</span>
-                <span>
-                  ₹{matched.billingRate} (incl. {matched.gstRate}% GST) -{" "}
-                  {matched.quantity} in stock
-                </span>
+          <div className="mt-2.5">
+            {matched ? (
+              <Field label="Matched Product" icon={<Package2 className="w-4 h-4" />}>
+                <MatchedProductStrip item={matched} />
+              </Field>
+            ) : (
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                <Field label="Email" icon={<Mail className="w-4 h-4" />}>
+                  <Input
+                    value={email}
+                    onChange={(e) =>
+                      setBillingDraft({
+                        email: e.target.value,
+                      })
+                    }
+                    placeholder="Optional email"
+                    type="email"
+                  />
+                </Field>
+
+                <Field label="Address" icon={<MapPin className="w-4 h-4" />}>
+                  <Input
+                    value={address}
+                    onChange={(e) =>
+                      setBillingDraft({
+                        address: e.target.value,
+                      })
+                    }
+                    placeholder="Optional address"
+                  />
+                </Field>
               </div>
             )}
           </div>
         </div>
 
-        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col min-h-[170px]">
+        <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
             <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
               <Package className="w-4 h-4" />
@@ -324,15 +348,15 @@ const Billing = () => {
             <h3 className="font-semibold">Add Product</h3>
           </div>
 
-          <div className="space-y-3 flex flex-col">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-2.5">
+            <div className="grid gap-2.5 sm:grid-cols-2">
               <Field
                 label="Product Name"
                 icon={<Package2 className="w-4 h-4" />}
               >
                 <div className="relative w-full">
                   <Input
-                    className="h-11 w-full"
+                    className="w-full"
                     value={query}
                     onChange={(e) => {
                       const value = e.target.value;
@@ -384,7 +408,6 @@ const Billing = () => {
 
               <Field label="Product Index" icon={<Hash className="w-4 h-4" />}>
                 <Input
-                  className="h-11"
                   value={productIndex}
                   onChange={(e) => {
                     setBillingDraft({
@@ -397,10 +420,10 @@ const Billing = () => {
               </Field>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4 items-end mt-auto">
+            <div className="grid sm:grid-cols-2 gap-2.5 items-end">
               <Field label="Quantity">
                 <Input
-                  className="h-11 w-full"
+                  className="w-full"
                   value={qty}
                   onChange={(e) => {
                     const value = e.target.value;
@@ -599,6 +622,28 @@ const Billing = () => {
         </div>
       </section>
     </AppShell>
+  );
+};
+
+/** Same banner layout/colors as the original match hint; wrapped under a Field label. */
+const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
+  const low = item.quantity <= item.restockQuantity;
+
+  return (
+    <div
+      className={cn(
+        "min-h-10 text-xs flex items-center justify-between gap-3 rounded-lg px-3 py-2",
+        low
+          ? "bg-destructive/10 text-destructive"
+          : "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"
+      )}
+    >
+      <span className="font-medium truncate">{item.name}</span>
+      <span className="shrink-0">
+        ₹{item.billingRate} (incl. {item.gstRate}% GST) - {item.quantity} in
+        stock
+      </span>
+    </div>
   );
 };
 
