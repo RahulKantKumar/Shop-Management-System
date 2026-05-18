@@ -306,7 +306,10 @@ const Billing = () => {
 
           <div className="mt-2.5">
             {matched ? (
-              <Field label="Matched Product" icon={<Package2 className="w-4 h-4" />}>
+              <Field
+                label="Matched Product"
+                icon={<Package2 className="w-4 h-4" />}
+              >
                 <MatchedProductStrip item={matched} />
               </Field>
             ) : (
@@ -625,24 +628,7 @@ const Billing = () => {
   );
 };
 
-const Field = ({
-  label,
-  icon,
-  children,
-}: {
-  label: string;
-  icon?: React.ReactNode;
-  children: React.ReactNode;
-}) => (
-  <div>
-    <Label className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-      {icon}
-      {label}
-    </Label>
-    <div className="mt-1.5">{children}</div>
-  </div>
-);
-
+/** Same banner layout/colors as the original match hint; wrapped under a Field label. */
 const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
   const low = item.quantity <= item.restockQuantity;
 
@@ -663,5 +649,23 @@ const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
     </div>
   );
 };
+
+const Field = ({
+  label,
+  icon,
+  children,
+}: {
+  label: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) => (
+  <div>
+    <Label className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+      {icon}
+      {label}
+    </Label>
+    <div className="mt-1.5">{children}</div>
+  </div>
+);
 
 export default Billing;
