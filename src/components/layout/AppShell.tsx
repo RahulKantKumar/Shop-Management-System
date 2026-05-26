@@ -16,7 +16,7 @@ export const AppShell = ({ title, subtitle, actions, children }: AppShellProps) 
       <TopBar />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
-        <main className="flex-1 min-w-0 overflow-y-auto">
+        <main className="shop-table-container flex-1 min-w-0 overflow-y-auto">
           <div className="px-4 md:px-8 lg:px-10 pt-6 md:pt-8 pb-0 max-w-[1600px] mx-auto">
             <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-5 mb-6 border-b border-border relative">
               <div>

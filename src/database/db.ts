@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import type { InvoicePDFData } from "@/components/InvoicePDF";
 
 export interface InventoryItem {
   id: string;
@@ -17,6 +18,7 @@ export interface Bill {
   address?: string;
   total: number;
   date: string;
+  invoiceData?: InvoicePDFData;
 }
 
 class DevElectricalsDB extends Dexie {

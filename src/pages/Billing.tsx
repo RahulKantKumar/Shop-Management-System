@@ -236,6 +236,7 @@ const Billing = () => {
         address: address.trim(),
         total,
         date: new Date().toISOString(),
+        invoiceData,
       });
 
       resetBillingDraft();

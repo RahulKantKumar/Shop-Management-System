@@ -1,10 +1,21 @@
+import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
-import { db } from "@/database/db";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { db, type Bill } from "@/database/db";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Receipt, Package, ArrowUpRight, Zap, TrendingUp, Boxes } from "lucide-react";
 
+const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
+
 const Home = () => {
+  const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const inventory = useLiveQuery(() => db.inventory.toArray(), []) ?? [];
   const bills =
     useLiveQuery(() => db.bills.orderBy("date").reverse().toArray(), []) ?? [];
@@ -100,19 +111,68 @@ const Home = () => {
         ) : (
           <ul className="divide-y divide-border">
             {bills.slice(0, 5).map((b) => (
-              <li key={b.id} className="px-5 md:px-6 py-3 flex items-center justify-between hover:bg-accent/30 transition-smooth">
-                <div>
-                  <p className="font-medium">{b.customer}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {b.id} · {new Date(b.date).toLocaleString()}
-                  </p>
-                </div>
-                <span className="font-bold tabular-nums">₹{b.total.toFixed(2)}</span>
+              <li key={b.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBill(b)}
+                  className="w-full px-5 md:px-6 py-3 flex items-center justify-between text-left hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none transition-smooth"
+                  aria-label={`View invoice ${b.id} for ${b.customer}`}
+                >
+                  <div>
+                    <p className="font-medium">{b.customer}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {b.id} · {new Date(b.date).toLocaleString()}
+                    </p>
+                  </div>
+                  <span className="font-bold tabular-nums">₹{b.total.toFixed(2)}</span>
+                </button>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      <Dialog
+        open={selectedBill !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedBill(null);
+          }
+        }}
+      >
+        <DialogContent className="flex h-[92vh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-12">
+            <DialogTitle>Invoice {selectedBill?.id}</DialogTitle>
+            <DialogDescription>
+              {selectedBill?.customer} · Customer bill preview
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 bg-muted/30">
+            {selectedBill?.invoiceData ? (
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Loading invoice preview...
+                  </div>
+                }
+              >
+                <InvoicePDFPreview data={selectedBill.invoiceData} />
+              </Suspense>
+            ) : (
+              <div className="flex h-full items-center justify-center p-8 text-center">
+                <div>
+                  <p className="font-medium">Invoice preview unavailable</p>
+                  <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                    This bill was saved before PDF invoice details were recorded.
+                    New bills can be viewed here in their shared invoice format.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 };

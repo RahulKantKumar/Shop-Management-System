@@ -442,7 +442,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
             <View style={styles.companyBlock}>
               <Text style={styles.businessName}>DEV ELECTRICALS</Text>
               <Text style={styles.companyTagline}>
-                Electrical & Hardware Solutions
+                Quality You Trust. Prices You Appreciate.
               </Text>
               <View>
                 <Text style={styles.companyDetailText}>
