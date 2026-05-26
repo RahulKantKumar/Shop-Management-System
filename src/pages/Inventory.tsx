@@ -117,8 +117,10 @@ const Inventory = () => {
       return toast.error("Enter a valid inventory rate.");
     if (!Number.isFinite(br) || br <= 0)
       return toast.error("Enter a valid billing rate.");
-    if (!Number.isFinite(gst) || gst < 0)
-      return toast.error("Enter a valid GST rate.");
+    if (br < ir)
+      return toast.error("Billing rate must be equal to or greater than inventory rate.");
+    if (!Number.isFinite(gst) || gst < 0 || gst > 100)
+      return toast.error("Enter a valid GST rate between 0 and 100.");
 
     const item = {
       id: productId.trim(),
@@ -311,9 +313,13 @@ const Inventory = () => {
                 const value = e.target.value;
 
                 if (decimalInputRegex.test(value)) {
-                  setInventoryDraft({
-                    gstRate: value,
-                  });
+                  const parsed = Number(value);
+
+                  if (value === "" || (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100)) {
+                    setInventoryDraft({
+                      gstRate: value,
+                    });
+                  }
                 }
               }}
               placeholder="e.g. 18"
