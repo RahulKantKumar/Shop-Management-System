@@ -16,20 +16,22 @@ import {
   Save,
   X,
 } from "lucide-react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { db } from "@/database/db";
-import { addInventoryItem, updateInventoryItem } from "@/services/inventory";
-import type { InventoryItem } from "@/database/db";
+import { addInventoryItem, getInventory, inventoryQueryKey, updateInventoryItem } from "@/services/inventory";
+import type { InventoryItem } from "@/database/types";
 import { useStore } from "@/store/useStore";
 
 const integerInputRegex = /^\d*$/;
 const decimalInputRegex = /^\d*\.?\d*$/;
 
 const Inventory = () => {
-  const inventoryData = useLiveQuery(() => db.inventory.toArray(), []);
-  const inventory = useMemo(() => inventoryData ?? [], [inventoryData]);
+  const { data: inventoryData = [] } = useQuery({
+    queryKey: inventoryQueryKey,
+    queryFn: getInventory,
+  });
+  const inventory = useMemo(() => inventoryData, [inventoryData]);
   const inventoryDraft = useStore((state) => state.inventoryDraft);
   const setInventoryDraft = useStore((state) => state.setInventoryDraft);
   const [showStats, setShowStats] = useState(false);

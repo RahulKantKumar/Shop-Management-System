@@ -1,23 +1,22 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Bell, CheckCircle2, PackageX, Zap } from "lucide-react";
 import logo from "@/assets/logo.png";
-import { db, type InventoryItem } from "@/database/db";
+import type { InventoryItem } from "@/database/types";
+import { getInventory, inventoryQueryKey } from "@/services/inventory";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 export const TopBar = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const restockAlerts = useLiveQuery(
-    () =>
-      db.inventory
-        .filter((item) => item.quantity <= item.restockQuantity)
-        .toArray(),
-    [],
-  );
-  const isLoadingAlerts = restockAlerts === undefined;
-  const lowStockItems = [...(restockAlerts ?? [])].sort(
+  const { data: inventory, isLoading: isLoadingAlerts } = useQuery({
+    queryKey: inventoryQueryKey,
+    queryFn: getInventory,
+  });
+  const lowStockItems = (inventory ?? []).filter(
+    (item) => item.quantity <= item.restockQuantity
+  ).sort(
     (a, b) =>
       Number(a.quantity > 0) - Number(b.quantity > 0) ||
       a.quantity - b.quantity ||

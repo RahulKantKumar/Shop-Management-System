@@ -12,13 +12,13 @@ import {
 } from "@/components/ui/select";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
 import { useStore, type BillItem } from "@/store/useStore";
-import { useLiveQuery } from "dexie-react-hooks";
-import { db, type InventoryItem } from "@/database/db";
-import { consumeStock } from "@/services/inventory";
-import { saveBill } from "@/services/billing";
+import { useQuery } from "@tanstack/react-query";
+import type { InventoryItem } from "@/database/types";
+import { getInventory, inventoryQueryKey } from "@/services/inventory";
+import { billsQueryKey, getBills, saveBill } from "@/services/billing";
 import {
   Plus,
-  Download,
+  Printer,
   Trash2,
   Receipt,
   User,
@@ -33,15 +33,21 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const Billing = () => {
-  const inventoryData = useLiveQuery(() => db.inventory.toArray(), []);
-  const inventory = useMemo(() => inventoryData ?? [], [inventoryData]);
-  const billsData = useLiveQuery(() => db.bills.toArray(), []);
-  const bills = useMemo(() => billsData ?? [], [billsData]);
+  const { data: inventoryData = [] } = useQuery({
+    queryKey: inventoryQueryKey,
+    queryFn: getInventory,
+  });
+  const inventory = useMemo(() => inventoryData, [inventoryData]);
+  const { data: billsData = [] } = useQuery({
+    queryKey: billsQueryKey,
+    queryFn: getBills,
+  });
+  const bills = useMemo(() => billsData, [billsData]);
 
   const billingDraft = useStore((state) => state.billingDraft);
   const setBillingDraft = useStore((state) => state.setBillingDraft);
   const resetBillingDraft = useStore((state) => state.resetBillingDraft);
-  const [isCreatingPdf, setIsCreatingPdf] = useState(false);
+  const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
   const {
     customer,
@@ -166,7 +172,7 @@ const Billing = () => {
       items: items.filter((i) => i.id !== id),
     });
 
-  const createPdfBill = async () => {
+  const printBill = async () => {
     if (!items.length) {
       return toast.error("Add items to the bill first.");
     }
@@ -205,9 +211,10 @@ const Billing = () => {
       sgstAmount,
       total,
     };
+    let pendingPrintUrl: string | null = null;
 
     try {
-      setIsCreatingPdf(true);
+      setIsPrintingBill(true);
 
       const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
         import("@react-pdf/renderer"),
@@ -216,18 +223,7 @@ const Billing = () => {
 
       const blob = await pdf(<InvoicePDF data={invoiceData} />).toBlob();
       const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = `${invoiceId}-${customer.trim().replace(/\s+/g, "-")}.pdf`;
-
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-
-      await Promise.all(items.map((i) => consumeStock(i.id, i.qty)));
+      pendingPrintUrl = url;
 
       await saveBill({
         id: invoiceId,
@@ -237,15 +233,42 @@ const Billing = () => {
         total,
         date: new Date().toISOString(),
         invoiceData,
-      });
+      }, items.map((item) => ({ id: item.id, qty: item.qty })));
 
-      resetBillingDraft();
-      toast.success("GST invoice PDF created and bill recorded.");
+      const printFrame = document.createElement("iframe");
+      printFrame.setAttribute("title", `Print invoice ${invoiceId}`);
+      printFrame.style.position = "fixed";
+      printFrame.style.right = "0";
+      printFrame.style.bottom = "0";
+      printFrame.style.width = "0";
+      printFrame.style.height = "0";
+      printFrame.style.border = "0";
+      printFrame.src = url;
+
+      printFrame.onload = () => {
+        window.setTimeout(() => {
+          printFrame.contentWindow?.focus();
+          printFrame.contentWindow?.print();
+        }, 250);
+      };
+
+      document.body.appendChild(printFrame);
+      pendingPrintUrl = null;
+      window.setTimeout(() => {
+        printFrame.remove();
+        URL.revokeObjectURL(url);
+      }, 60000);
+
+      toast.success("Bill saved. Print dialog opened.");
     } catch (error) {
+      if (pendingPrintUrl) {
+        URL.revokeObjectURL(pendingPrintUrl);
+      }
+
       console.error(error);
-      toast.error("Could not create the invoice PDF.");
+      toast.error("Could not print and save the bill.");
     } finally {
-      setIsCreatingPdf(false);
+      setIsPrintingBill(false);
     }
   };
 
@@ -615,12 +638,12 @@ const Billing = () => {
             </div>
 
             <Button
-              onClick={createPdfBill}
-              disabled={isCreatingPdf}
+              onClick={printBill}
+              disabled={isPrintingBill}
               className="w-full sm:w-auto shrink-0 h-10 px-5 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow text-base font-semibold whitespace-nowrap"
             >
-              <Download className="w-4 h-4 mr-2" />
-              {isCreatingPdf ? "Creating..." : "Create PDF"}
+              <Printer className="w-4 h-4 mr-2" />
+              {isPrintingBill ? "Preparing..." : "Print Bill"}
             </Button>
           </div>
         </div>

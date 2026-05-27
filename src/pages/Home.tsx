@@ -8,17 +8,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { db, type Bill } from "@/database/db";
-import { useLiveQuery } from "dexie-react-hooks";
+import type { Bill } from "@/database/types";
+import { useQuery } from "@tanstack/react-query";
+import { getBills, billsQueryKey } from "@/services/billing";
+import { getInventory, inventoryQueryKey } from "@/services/inventory";
 import { Receipt, Package, ArrowUpRight, Zap, TrendingUp, Boxes } from "lucide-react";
 
 const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 
 const Home = () => {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
-  const inventory = useLiveQuery(() => db.inventory.toArray(), []) ?? [];
-  const bills =
-    useLiveQuery(() => db.bills.orderBy("date").reverse().toArray(), []) ?? [];
+  const { data: inventory = [] } = useQuery({
+    queryKey: inventoryQueryKey,
+    queryFn: getInventory,
+  });
+  const { data: bills = [] } = useQuery({
+    queryKey: billsQueryKey,
+    queryFn: getBills,
+  });
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
   const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
   const revenue = bills.reduce((s, b) => s + b.total, 0);

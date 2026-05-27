@@ -1,4 +1,3 @@
-import Dexie, { type Table } from "dexie";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
 
 export interface InventoryItem {
@@ -20,19 +19,3 @@ export interface Bill {
   date: string;
   invoiceData?: InvoicePDFData;
 }
-
-class DevElectricalsDB extends Dexie {
-  inventory!: Table<InventoryItem, string>;
-  bills!: Table<Bill, string>;
-
-  constructor() {
-    super("DevElectricalsDB");
-
-    this.version(1).stores({
-      inventory: "id, name",
-      bills: "id, date",
-    });
-  }
-}
-
-export const db = new DevElectricalsDB();
