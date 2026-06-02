@@ -3,6 +3,13 @@ import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "./api";
 
 export const inventoryQueryKey = ["inventory"] as const;
+export const inventorySyncStatusQueryKey = ["inventory-sync-status"] as const;
+
+export interface InventorySyncStatus {
+  configured: boolean;
+  lastSyncedAt: string | null;
+  syncedItems: number;
+}
 
 export async function getInventory() {
   return apiRequest<InventoryItem[]>("/inventory");
@@ -25,4 +32,19 @@ export async function updateInventoryItem(
     body: JSON.stringify(item),
   });
   await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
+}
+
+export async function getInventorySyncStatus() {
+  return apiRequest<InventorySyncStatus>("/inventory/sync-status");
+}
+
+export async function syncInventoryFromGoogleSheet() {
+  const status = await apiRequest<InventorySyncStatus>("/inventory/sync", {
+    method: "POST",
+  });
+
+  queryClient.setQueryData(inventorySyncStatusQueryKey, status);
+  await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
+
+  return status;
 }

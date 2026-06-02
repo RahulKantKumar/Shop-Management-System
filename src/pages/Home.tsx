@@ -8,11 +8,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import type { Bill } from "@/database/types";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { getBills, billsQueryKey } from "@/services/billing";
 import { getInventory, inventoryQueryKey } from "@/services/inventory";
-import { Receipt, Package, ArrowUpRight, Zap, TrendingUp, Boxes } from "lucide-react";
+import {
+  backupStatusQueryKey,
+  backupToGoogleSheet,
+  getBackupStatus,
+  type BackupStatus,
+} from "@/services/backup";
+import { toast } from "sonner";
+import {
+  Receipt,
+  Package,
+  ArrowUpRight,
+  Zap,
+  TrendingUp,
+  Boxes,
+  RefreshCw,
+  CloudUpload,
+  CloudAlert,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
 
 const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 
@@ -26,19 +45,60 @@ const Home = () => {
     queryKey: billsQueryKey,
     queryFn: getBills,
   });
+  const {
+    data: backupStatus,
+    isError: isBackupStatusError,
+    isLoading: isLoadingBackupStatus,
+  } = useQuery({
+    queryKey: backupStatusQueryKey,
+    queryFn: getBackupStatus,
+  });
+  const backupMutation = useMutation({
+    mutationFn: backupToGoogleSheet,
+    onSuccess: (status) => {
+      toast.success(
+        `App synced with ${status.inventoryItems} inventory items and ${status.bills} bills.`
+      );
+    },
+    onError: (error) => {
+      if (
+        error instanceof Error &&
+        error.message === "GOOGLE_BACKUP_API_URL_NOT_CONFIGURED"
+      ) {
+        toast.error("Google backup API has not been configured on the server.");
+        return;
+      }
+
+      console.error(error);
+      toast.error("Could not sync the app online.");
+    },
+  });
   const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
-  const inventoryValue = inventory.reduce((s, i) => s + i.inventoryRate * i.quantity, 0);
+  const inventoryValue = inventory.reduce(
+    (s, i) => s + i.inventoryRate * i.quantity,
+    0
+  );
   const revenue = bills.reduce((s, b) => s + b.total, 0);
 
   return (
     <AppShell
       title="Welcome back"
       subtitle="Quick snapshot of your shop. Jump into Billing or Inventory."
+      actions={
+        <BackupAction
+          status={backupStatus}
+          isLoading={isLoadingBackupStatus}
+          hasStatusError={isBackupStatusError}
+          isBackingUp={backupMutation.isPending}
+          onBackup={() => backupMutation.mutate()}
+        />
+      }
     >
       {/* Hero card */}
       <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-10 shadow-elegant">
         <div className="absolute -top-20 -right-20 w-72 h-72 bg-primary/30 blur-3xl rounded-full" />
-        <div className="absolute inset-0 opacity-[0.05]"
+        <div
+          className="absolute inset-0 opacity-[0.05]"
           style={{
             backgroundImage:
               "radial-gradient(circle at 1px 1px, hsl(var(--primary)) 1px, transparent 0)",
@@ -52,10 +112,12 @@ const Home = () => {
             </div>
             <h1 className="text-3xl md:text-5xl font-bold tracking-tight font-[Space_Grotesk] max-w-2xl">
               Power your shop with{" "}
-              <span className="text-primary">precise billing</span> &amp; tight inventory.
+              <span className="text-primary">precise billing</span> &amp; tight
+              inventory.
             </h1>
             <p className="mt-3 text-secondary-foreground/70 max-w-xl">
-              Built for Dev Electricals — a fast, focused workspace to bill customers and keep stock accurate, every day.
+              Built for Dev Electricals — a fast, focused workspace to bill
+              customers and keep stock accurate, every day.
             </p>
             <div className="flex flex-wrap gap-3 mt-6">
               <Link
@@ -107,7 +169,10 @@ const Home = () => {
             <Receipt className="w-4 h-4 text-primary" />
             <h3 className="font-semibold">Recent Bills</h3>
           </div>
-          <Link to="/billing" className="text-xs text-primary font-semibold inline-flex items-center gap-1 hover:underline">
+          <Link
+            to="/billing"
+            className="text-xs text-primary font-semibold inline-flex items-center gap-1 hover:underline"
+          >
             New bill <ArrowUpRight className="w-3 h-3" />
           </Link>
         </div>
@@ -131,7 +196,9 @@ const Home = () => {
                       {b.id} · {new Date(b.date).toLocaleString()}
                     </p>
                   </div>
-                  <span className="font-bold tabular-nums">₹{b.total.toFixed(2)}</span>
+                  <span className="font-bold tabular-nums">
+                    ₹{b.total.toFixed(2)}
+                  </span>
                 </button>
               </li>
             ))}
@@ -164,15 +231,34 @@ const Home = () => {
                   </div>
                 }
               >
-                <InvoicePDFPreview data={selectedBill.invoiceData} />
+                <InvoicePDFPreview
+                  data={selectedBill.invoiceData}
+                  showOriginalDigitalCopy={true}
+                  onComplete={() => {
+                    setSelectedBill((prev) =>
+                      prev
+                        ? {
+                            ...prev,
+                            invoiceData: prev.invoiceData
+                              ? {
+                                  ...prev.invoiceData,
+                                  showOriginalDigitalCopy: false,
+                                }
+                              : prev.invoiceData,
+                          }
+                        : prev
+                    );
+                  }}
+                />
               </Suspense>
             ) : (
               <div className="flex h-full items-center justify-center p-8 text-center">
                 <div>
                   <p className="font-medium">Invoice preview unavailable</p>
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                    This bill was saved before PDF invoice details were recorded.
-                    New bills can be viewed here in their shared invoice format.
+                    This bill was saved before PDF invoice details were
+                    recorded. New bills can be viewed here in their shared
+                    invoice format.
                   </p>
                 </div>
               </div>
@@ -207,7 +293,9 @@ const StatCard = ({
       </span>
       <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover:text-primary group-hover:rotate-12 transition-spring" />
     </div>
-    <p className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">{label}</p>
+    <p className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">
+      {label}
+    </p>
     <p className="text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk] mt-1">
       {value}
     </p>
@@ -216,3 +304,91 @@ const StatCard = ({
 );
 
 export default Home;
+
+const BackupAction = ({
+  status,
+  isLoading,
+  hasStatusError,
+  isBackingUp,
+  onBackup,
+}: {
+  status?: BackupStatus;
+  isLoading: boolean;
+  hasStatusError: boolean;
+  isBackingUp: boolean;
+  onBackup: () => void;
+}) => {
+  const reminderLevel = status?.reminderLevel ?? "none";
+  const isUrgent = reminderLevel === "urgent";
+  const isDue = reminderLevel === "due";
+  const Icon = isUrgent ? CloudAlert : CloudUpload;
+  const statusLabel = isLoading
+    ? "Checking sync status..."
+    : hasStatusError
+      ? "Online sync unavailable"
+      : status?.lastBackedUpAt
+        ? `Last synced ${new Date(status.lastBackedUpAt).toLocaleString(
+            "en-IN",
+            {
+              dateStyle: "medium",
+              timeStyle: "short",
+            }
+          )}`
+        : "Not synced yet";
+  const reminderLabel = isUrgent
+    ? "Sync today"
+    : isDue
+      ? "Sync reminder"
+      : "Online sync status";
+
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between gap-3 rounded-2xl border px-3 py-2 shadow-card",
+        isUrgent
+          ? "border-destructive/25 bg-destructive/[0.05]"
+          : isDue
+            ? "border-yellow-500/25 bg-yellow-500/[0.05]"
+            : "border-emerald-500/20 bg-emerald-500/[0.04]"
+      )}
+    >
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <Icon className="h-4 w-4 shrink-0" />
+
+          <span className="text-sm font-semibold">Cloud Backup</span>
+
+          <span
+            className={cn(
+              "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              isUrgent
+                ? "bg-destructive/10 text-destructive"
+                : isDue
+                  ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
+                  : "bg-emerald-500/10 text-emerald-600"
+            )}
+          >
+            {isUrgent ? "Required" : isDue ? "Reminder" : "Protected"}
+          </span>
+        </div>
+
+        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+          {statusLabel}
+        </p>
+      </div>
+
+      <Button
+        type="button"
+        onClick={onBackup}
+        disabled={isBackingUp}
+        className="h-9 rounded-full px-4 border border-primary/60 bg-primary/30 text-foreground shadow-sm transition-all duration-200 hover:text-black dark:hover:text-white"
+      >
+        <RefreshCw
+          className={cn("mr-2 h-4 w-4", isBackingUp && "animate-spin")}
+        />
+
+        {isBackingUp ? "Syncing..." : "Sync"}
+      </Button>
+    </div>
+  );
+};

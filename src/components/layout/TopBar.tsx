@@ -1,10 +1,24 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Bell, CheckCircle2, PackageX, Zap } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  CheckCircle2,
+  CloudAlert,
+  CloudUpload,
+  PackageX,
+  Zap,
+} from "lucide-react";
 import logo from "@/assets/logo.png";
 import type { InventoryItem } from "@/database/types";
 import { getInventory, inventoryQueryKey } from "@/services/inventory";
+import {
+  getBackupStatus,
+  backupStatusQueryKey,
+  type BackupStatus,
+} from "@/services/backup";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
@@ -14,6 +28,10 @@ export const TopBar = () => {
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
   });
+  const { data: backupStatus, isLoading: isLoadingBackupStatus } = useQuery({
+    queryKey: backupStatusQueryKey,
+    queryFn: getBackupStatus,
+  });
   const lowStockItems = (inventory ?? []).filter(
     (item) => item.quantity <= item.restockQuantity
   ).sort(
@@ -22,8 +40,11 @@ export const TopBar = () => {
       a.quantity - b.quantity ||
       a.name.localeCompare(b.name),
   );
-  const notificationCount = lowStockItems.length;
-  const notificationLabel = isLoadingAlerts
+  const hasBackupReminder =
+    backupStatus?.reminderLevel === "due" || backupStatus?.reminderLevel === "urgent";
+  const notificationCount = lowStockItems.length + (hasBackupReminder ? 1 : 0);
+  const isLoadingNotifications = isLoadingAlerts || isLoadingBackupStatus;
+  const notificationLabel = isLoadingNotifications
     ? "Checking notifications"
     : notificationCount === 0
       ? "No notifications"
@@ -93,7 +114,7 @@ export const TopBar = () => {
                 </div>
               </div>
 
-              {isLoadingAlerts ? (
+              {isLoadingNotifications ? (
                 <p className="px-3 py-6 text-center text-xs text-muted-foreground">
                   Checking notifications...
                 </p>
@@ -112,6 +133,12 @@ export const TopBar = () => {
               ) : (
                 <div className="shop-table-container max-h-[16rem] overflow-y-auto">
                   <div className="divide-y divide-border">
+                    {hasBackupReminder && backupStatus && (
+                      <BackupNotification
+                        status={backupStatus}
+                        onOpen={() => setNotificationsOpen(false)}
+                      />
+                    )}
                     {lowStockItems.map((item) => (
                       <RestockNotification
                         key={item.id}
@@ -139,6 +166,72 @@ export const TopBar = () => {
         </div>
       </div>
     </header>
+  );
+};
+
+const BackupNotification = ({
+  status,
+  onOpen,
+}: {
+  status: BackupStatus;
+  onOpen: () => void;
+}) => {
+  const urgent = status.reminderLevel === "urgent";
+  const Icon = urgent ? CloudAlert : CloudUpload;
+  const title = urgent ? "Sync app today" : "Sync app online";
+  const ageLabel =
+    status.daysSinceBackup === null
+      ? "Not synced yet"
+      : `${status.daysSinceBackup} day${status.daysSinceBackup === 1 ? "" : "s"} since last sync`;
+
+  return (
+    <div className="flex gap-2.5 px-2.5 py-2.5 hover:bg-muted/30 transition-smooth">
+      <span
+        className={cn(
+          "mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+          urgent
+            ? "bg-destructive/10 text-destructive"
+            : "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400",
+        )}
+      >
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex items-center justify-between gap-1.5">
+          <p className="text-[9px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Online sync status
+          </p>
+          <span
+            className={cn(
+              "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-semibold",
+              urgent
+                ? "bg-destructive/10 text-destructive"
+                : "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400",
+            )}
+          >
+            {urgent ? "Required" : "Reminder"}
+          </span>
+        </div>
+        <p className="truncate text-sm font-semibold text-foreground">{title}</p>
+        <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+          <span>{ageLabel}</span>
+          <Link
+            to="/"
+            onClick={onOpen}
+            aria-label="Open dashboard online sync action"
+            className={cn(
+              "group ml-auto inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold uppercase tracking-wider transition-smooth",
+              urgent
+                ? "text-destructive hover:text-destructive"
+                : "text-yellow-700 hover:text-primary dark:text-yellow-400",
+            )}
+          >
+            Sync
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          </Link>
+        </div>
+      </div>
+    </div>
   );
 };
 

@@ -43,6 +43,7 @@ export interface InvoicePDFData {
   cgstAmount: number;
   sgstAmount: number;
   total: number;
+  showOriginalDigitalCopy?: boolean;
 }
 
 const styles = StyleSheet.create({
@@ -263,10 +264,11 @@ const styles = StyleSheet.create({
 
   companyTagline: {
     fontSize: 8,
-    color: "#FFBF05",
+    color: "#E6AC00",
     marginBottom: 7,
     textTransform: "uppercase",
     letterSpacing: 0.6,
+    fontWeight: "bold",
   },
 
   companyDetailText: {
@@ -433,7 +435,9 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
     <Document>
       <Page size="A4" style={styles.page}>
         <View style={styles.topBar}>
-          <Text style={styles.invoiceBadge}>Original Copy</Text>
+          <Text style={styles.copyLabel}>
+            {data.showOriginalDigitalCopy ? "Original Digital Copy" : "Original Copy"}
+          </Text>
           <Text style={[styles.title, styles.invoiceBadge]}>Tax Invoice</Text>
         </View>
 

@@ -10,6 +10,12 @@ const sqlitePath = path.resolve(process.env.SQLITE_PATH ?? path.join(rootDirecto
 const distDirectory = path.join(rootDirectory, "dist");
 const serveStatic = process.argv.includes("--serve-static");
 const port = Number(process.env.API_PORT ?? process.env.PORT ?? 3001);
+const googleSheetUrl = process.env.GOOGLE_SHEET_URL?.trim() ?? "";
+const defaultGoogleBackupApiUrl =
+  "https://script.google.com/macros/s/AKfycbziJivIHmDIvM8f9fl7K7kKZem_lY0OLT6sUTNb3ok8vCd6UYJaqCP54qn_sanil8w5Xg/exec";
+const googleBackupApiUrl =
+  process.env.GOOGLE_BACKUP_API_URL?.trim() || defaultGoogleBackupApiUrl;
+const backupReminderDayMs = 24 * 60 * 60 * 1000;
 
 mkdirSync(path.dirname(sqlitePath), { recursive: true });
 
@@ -38,8 +44,29 @@ db.exec(`
     invoice_data TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS inventory_sync_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    last_synced_at TEXT,
+    synced_items INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS backup_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    reminder_started_at TEXT,
+    last_backed_up_at TEXT,
+    inventory_items INTEGER NOT NULL DEFAULT 0,
+    bills INTEGER NOT NULL DEFAULT 0,
+    remote_message TEXT
+  );
+
   CREATE INDEX IF NOT EXISTS idx_bills_date ON bills(date DESC);
 `);
+
+const backupStateColumns = db.prepare("PRAGMA table_info(backup_state)").all();
+
+if (!backupStateColumns.some((column) => column.name === "reminder_started_at")) {
+  db.exec("ALTER TABLE backup_state ADD COLUMN reminder_started_at TEXT");
+}
 
 const insertInventory = db.prepare(`
   INSERT INTO inventory (
@@ -124,6 +151,46 @@ const consumeStock = db.prepare(`
   SET quantity = MAX(0, quantity - @qty)
   WHERE id = @id
 `);
+const getInventorySyncState = db.prepare(`
+  SELECT last_synced_at AS lastSyncedAt, synced_items AS syncedItems
+  FROM inventory_sync_state
+  WHERE id = 1
+`);
+const saveInventorySyncState = db.prepare(`
+  INSERT INTO inventory_sync_state (id, last_synced_at, synced_items)
+  VALUES (1, @lastSyncedAt, @syncedItems)
+  ON CONFLICT(id) DO UPDATE SET
+    last_synced_at = excluded.last_synced_at,
+    synced_items = excluded.synced_items
+`);
+const getBackupState = db.prepare(`
+  SELECT
+    reminder_started_at AS reminderStartedAt,
+    last_backed_up_at AS lastBackedUpAt,
+    inventory_items AS inventoryItems,
+    bills,
+    remote_message AS remoteMessage
+  FROM backup_state
+  WHERE id = 1
+`);
+const ensureBackupState = db.prepare(`
+  INSERT INTO backup_state (id, reminder_started_at)
+  VALUES (1, @reminderStartedAt)
+  ON CONFLICT(id) DO NOTHING
+`);
+const saveBackupState = db.prepare(`
+  INSERT INTO backup_state (
+    id, reminder_started_at, last_backed_up_at, inventory_items, bills, remote_message
+  ) VALUES (
+    1, @lastBackedUpAt, @lastBackedUpAt, @inventoryItems, @bills, @remoteMessage
+  )
+  ON CONFLICT(id) DO UPDATE SET
+    reminder_started_at = excluded.reminder_started_at,
+    last_backed_up_at = excluded.last_backed_up_at,
+    inventory_items = excluded.inventory_items,
+    bills = excluded.bills,
+    remote_message = excluded.remote_message
+`);
 
 const updateInventory = db.transaction((item, previousId) => {
   if (item.id !== previousId && findInventory.get(item.id)) {
@@ -149,6 +216,17 @@ const recordBill = db.transaction((bill, stockItems) => {
     email: bill.email || null,
     address: bill.address || null,
     invoiceData: bill.invoiceData ? JSON.stringify(bill.invoiceData) : null,
+  });
+});
+
+const syncInventoryRows = db.transaction((items, lastSyncedAt) => {
+  for (const item of items) {
+    replaceInventory.run(item);
+  }
+
+  saveInventorySyncState.run({
+    lastSyncedAt,
+    syncedItems: items.length,
   });
 });
 
@@ -222,11 +300,277 @@ function validatedBill(value) {
   };
 }
 
+function inventorySyncStatus() {
+  const state = getInventorySyncState.get();
+
+  return {
+    configured: Boolean(googleSheetUrl),
+    lastSyncedAt: state?.lastSyncedAt ?? null,
+    syncedItems: state?.syncedItems ?? 0,
+  };
+}
+
+function backupAgeDays(referenceAt) {
+  if (!referenceAt) {
+    return null;
+  }
+
+  const backedUpAt = Date.parse(referenceAt);
+
+  if (!Number.isFinite(backedUpAt)) {
+    return null;
+  }
+
+  return Math.max(0, Math.floor((Date.now() - backedUpAt) / backupReminderDayMs));
+}
+
+function backupReminderLevel(lastBackedUpAt, reminderStartedAt) {
+  const daysSinceReminderStart = backupAgeDays(lastBackedUpAt ?? reminderStartedAt);
+
+  if (daysSinceReminderStart === null) {
+    return "none";
+  }
+
+  if (daysSinceReminderStart >= 7) {
+    return "urgent";
+  }
+
+  if (daysSinceReminderStart >= 3) {
+    return "due";
+  }
+
+  return "none";
+}
+
+function backupStatus() {
+  let state = getBackupState.get();
+
+  if (!state) {
+    ensureBackupState.run({ reminderStartedAt: new Date().toISOString() });
+    state = getBackupState.get();
+  }
+
+  const lastBackedUpAt = state?.lastBackedUpAt ?? null;
+  const reminderStartedAt = state?.reminderStartedAt ?? null;
+
+  return {
+    configured: Boolean(googleBackupApiUrl),
+    lastBackedUpAt,
+    inventoryItems: state?.inventoryItems ?? 0,
+    bills: state?.bills ?? 0,
+    daysSinceBackup: backupAgeDays(lastBackedUpAt),
+    reminderLevel: backupReminderLevel(lastBackedUpAt, reminderStartedAt),
+    remoteMessage: state?.remoteMessage ?? null,
+  };
+}
+
+function googleVisualizationUrl(sheetUrl) {
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(sheetUrl);
+  } catch {
+    throw new Error("INVALID_GOOGLE_SHEET_URL");
+  }
+
+  const sheetId = parsedUrl.pathname.match(/\/spreadsheets\/d\/([^/]+)/)?.[1];
+
+  if (parsedUrl.hostname !== "docs.google.com" || !sheetId) {
+    throw new Error("INVALID_GOOGLE_SHEET_URL");
+  }
+
+  const fragmentParams = new URLSearchParams(parsedUrl.hash.replace(/^#/, ""));
+  const gid = parsedUrl.searchParams.get("gid") ?? fragmentParams.get("gid") ?? "0";
+  const dataUrl = new URL(`https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq`);
+
+  dataUrl.searchParams.set("tqx", "out:json");
+  dataUrl.searchParams.set("headers", "1");
+  dataUrl.searchParams.set("gid", gid);
+
+  return dataUrl;
+}
+
+function normalizedColumnName(value) {
+  return String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function findColumnIndex(headers, aliases) {
+  return headers.findIndex((header) => aliases.includes(header));
+}
+
+function parseGoogleSheetInventory(body) {
+  const match = body.match(/google\.visualization\.Query\.setResponse\(([\s\S]*)\);?\s*$/);
+
+  if (!match) {
+    throw new Error("INVALID_GOOGLE_SHEET_RESPONSE");
+  }
+
+  const result = JSON.parse(match[1]);
+
+  if (result.status !== "ok" || !result.table) {
+    throw new Error("GOOGLE_SHEET_UNAVAILABLE");
+  }
+
+  const headers = result.table.cols.map((column) =>
+    normalizedColumnName(column.label || column.id)
+  );
+  const columnIndexes = {
+    id: findColumnIndex(headers, ["id", "productid", "productindex", "sku"]),
+    name: findColumnIndex(headers, ["name", "product", "productname", "item", "itemname"]),
+    inventoryRate: findColumnIndex(headers, ["inventoryrate", "costprice", "purchaserate"]),
+    billingRate: findColumnIndex(headers, ["billingrate", "sellingprice", "salerate"]),
+    gstRate: findColumnIndex(headers, ["gstrate", "gst", "gstpercent", "gstpercentage"]),
+    quantity: findColumnIndex(headers, ["quantity", "qty", "stock", "stockquantity"]),
+    restockQuantity: findColumnIndex(headers, ["restockquantity", "restockqty", "restocklevel", "threshold"]),
+  };
+
+  if (Object.values(columnIndexes).some((index) => index === -1)) {
+    throw new Error("GOOGLE_SHEET_COLUMNS_MISSING");
+  }
+
+  const items = result.table.rows
+    .map((row) => {
+      const valueAt = (index) => row.c[index]?.v ?? "";
+      const rawId = valueAt(columnIndexes.id);
+
+      if (!String(rawId).trim()) {
+        return null;
+      }
+
+      return validatedInventoryItem({
+        id: rawId,
+        name: valueAt(columnIndexes.name),
+        inventoryRate: valueAt(columnIndexes.inventoryRate),
+        billingRate: valueAt(columnIndexes.billingRate),
+        gstRate: valueAt(columnIndexes.gstRate),
+        quantity: valueAt(columnIndexes.quantity),
+        restockQuantity: valueAt(columnIndexes.restockQuantity),
+      });
+    })
+    .filter(Boolean);
+
+  if (items.length === 0) {
+    throw new Error("GOOGLE_SHEET_HAS_NO_INVENTORY");
+  }
+
+  return items;
+}
+
+async function loadGoogleSheetInventory() {
+  if (!googleSheetUrl) {
+    const error = new Error("GOOGLE_SHEET_URL_NOT_CONFIGURED");
+    error.status = 400;
+    throw error;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(googleVisualizationUrl(googleSheetUrl));
+  } catch {
+    const error = new Error("GOOGLE_SHEET_REQUEST_FAILED");
+    error.status = 502;
+    throw error;
+  }
+
+  if (!response.ok) {
+    const error = new Error("GOOGLE_SHEET_REQUEST_FAILED");
+    error.status = 502;
+    throw error;
+  }
+
+  return parseGoogleSheetInventory(await response.text());
+}
+
 function parsedBills() {
   return listBills.all().map((bill) => ({
     ...bill,
     invoiceData: bill.invoiceData ? JSON.parse(bill.invoiceData) : undefined,
   }));
+}
+
+function googleBackupPayload(createdAt) {
+  const inventory = listInventory.all();
+  const bills = parsedBills();
+
+  return {
+    action: "backup",
+    source: "dev-electricals",
+    createdAt,
+    counts: {
+      inventoryItems: inventory.length,
+      bills: bills.length,
+    },
+    data: {
+      inventory,
+      bills,
+    },
+  };
+}
+
+async function sendGoogleBackup() {
+  if (!googleBackupApiUrl) {
+    const error = new Error("GOOGLE_BACKUP_API_URL_NOT_CONFIGURED");
+    error.status = 400;
+    throw error;
+  }
+
+  const backedUpAt = new Date().toISOString();
+  const payload = googleBackupPayload(backedUpAt);
+  let response;
+
+  try {
+    response = await fetch(googleBackupApiUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch {
+    const error = new Error("GOOGLE_BACKUP_REQUEST_FAILED");
+    error.status = 502;
+    throw error;
+  }
+
+  const responseBody = await response.text();
+
+  if (!response.ok) {
+    const error = new Error("GOOGLE_BACKUP_REQUEST_FAILED");
+    error.status = 502;
+    throw error;
+  }
+
+  let remoteMessage = "";
+
+  if (responseBody.trim()) {
+    try {
+      const result = JSON.parse(responseBody);
+
+      if (result.ok === false || result.success === false || result.status === "error") {
+        const error = new Error(result.error || result.message || "GOOGLE_BACKUP_API_REJECTED");
+        error.status = 502;
+        throw error;
+      }
+
+      remoteMessage = String(result.message ?? result.status ?? "Backup completed");
+    } catch (error) {
+      if (error.status) {
+        throw error;
+      }
+
+      remoteMessage = responseBody.trim().slice(0, 160);
+    }
+  }
+
+  saveBackupState.run({
+    lastBackedUpAt: backedUpAt,
+    inventoryItems: payload.counts.inventoryItems,
+    bills: payload.counts.bills,
+    remoteMessage: remoteMessage || null,
+  });
+
+  return backupStatus();
 }
 
 function serveAsset(requestPath, response) {
@@ -271,6 +615,30 @@ const server = createServer(async (request, response) => {
 
     if (request.method === "GET" && url.pathname === "/api/inventory") {
       sendJson(response, 200, listInventory.all());
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/inventory/sync-status") {
+      sendJson(response, 200, inventorySyncStatus());
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/backup/status") {
+      sendJson(response, 200, backupStatus());
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/inventory/sync") {
+      const items = await loadGoogleSheetInventory();
+      const lastSyncedAt = new Date().toISOString();
+
+      syncInventoryRows(items, lastSyncedAt);
+      sendJson(response, 200, inventorySyncStatus());
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/backup") {
+      sendJson(response, 200, await sendGoogleBackup());
       return;
     }
 
