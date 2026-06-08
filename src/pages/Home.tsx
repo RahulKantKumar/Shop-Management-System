@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ import {
   RefreshCw,
   CloudUpload,
   CloudAlert,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +39,7 @@ const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 
 const Home = () => {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
+  const [billSearch, setBillSearch] = useState("");
   const { data: inventory = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
@@ -79,6 +82,36 @@ const Home = () => {
     0
   );
   const revenue = bills.reduce((s, b) => s + b.total, 0);
+  const visibleBills = useMemo(() => {
+    const query = billSearch.trim().toLowerCase();
+    const compactQuery = query.replace(/[₹,\s]/g, "");
+
+    if (!query) {
+      return bills.slice(0, 10);
+    }
+
+    return bills.filter((bill) => {
+      const searchableText = [
+        bill.customer,
+        bill.id,
+        bill.total,
+        bill.total.toFixed(2),
+        bill.invoiceData?.customerName,
+        bill.invoiceData?.invoiceId,
+        bill.invoiceData?.phone,
+      ]
+        .filter((value) => value !== undefined && value !== null)
+        .join(" ")
+        .toLowerCase();
+      const compactSearchableText = searchableText.replace(/[₹,\s]/g, "");
+
+      return (
+        searchableText.includes(query) ||
+        Boolean(compactQuery && compactSearchableText.includes(compactQuery))
+      );
+    });
+  }, [bills, billSearch]);
+  const isSearchingBills = billSearch.trim().length > 0;
 
   return (
     <AppShell
@@ -163,36 +196,63 @@ const Home = () => {
       </section>
 
       {/* Recent bills */}
-      <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
-        <div className="px-5 md:px-6 py-4 border-b border-border flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-primary" />
-            <h3 className="font-semibold">Recent Bills</h3>
+      <section className="mt-6 mb-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
+        <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2">
+            <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Receipt className="w-4 h-4" />
+            </span>
+            <div>
+              <h3 className="font-semibold">Recent Bills</h3>
+              <p className="text-xs text-muted-foreground">
+                {isSearchingBills
+                  ? `${visibleBills.length} match${visibleBills.length === 1 ? "" : "es"} found`
+                  : `Latest ${Math.min(bills.length, 10)} bills${bills.length > 5 ? ", scroll for more" : ""}`}
+              </p>
+            </div>
           </div>
-          <Link
-            to="/billing"
-            className="text-xs text-primary font-semibold inline-flex items-center gap-1 hover:underline"
-          >
-            New bill <ArrowUpRight className="w-3 h-3" />
-          </Link>
+          <div className="relative w-full sm:w-80">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={billSearch}
+              onChange={(event) => setBillSearch(event.target.value)}
+              placeholder="Search name, mobile or amount..."
+              className="h-8 pl-9"
+            />
+          </div>
         </div>
         {bills.length === 0 ? (
           <div className="px-6 py-12 text-center text-muted-foreground text-sm">
             No bills yet. Generate your first bill to see it here.
           </div>
+        ) : visibleBills.length === 0 ? (
+          <div className="px-6 py-12 text-center text-muted-foreground text-sm">
+            No bills match your search.
+          </div>
         ) : (
+          <div className="shop-table-container max-h-[21.25rem] overflow-y-auto">
           <ul className="divide-y divide-border">
-            {bills.slice(0, 5).map((b) => (
+            {visibleBills.map((b) => {
+              const phone = b.invoiceData?.phone?.trim();
+
+              return (
               <li key={b.id}>
                 <button
                   type="button"
                   onClick={() => setSelectedBill(b)}
-                  className="w-full px-5 md:px-6 py-3 flex items-center justify-between text-left hover:bg-accent/30 focus-visible:bg-accent/30 focus-visible:outline-none transition-smooth"
+                  className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
                   aria-label={`View invoice ${b.id} for ${b.customer}`}
                 >
-                  <div>
-                    <p className="font-medium">{b.customer}</p>
-                    <p className="text-xs text-muted-foreground">
+                  <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate font-semibold">{b.customer}</p>
+                      {phone && (
+                        <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                          {phone}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
                       {b.id} · {new Date(b.date).toLocaleString()}
                     </p>
                   </div>
@@ -201,8 +261,10 @@ const Home = () => {
                   </span>
                 </button>
               </li>
-            ))}
+              );
+            })}
           </ul>
+          </div>
         )}
       </section>
 
