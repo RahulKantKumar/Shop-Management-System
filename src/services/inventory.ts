@@ -1,55 +1,50 @@
-import { db, type InventoryItem } from "@/database/db";
+import type { InventoryItem } from "@/database/types";
+import { queryClient } from "@/lib/queryClient";
+import { apiRequest } from "./api";
+
+export const inventoryQueryKey = ["inventory"] as const;
+export const inventorySyncStatusQueryKey = ["inventory-sync-status"] as const;
+
+export interface InventorySyncStatus {
+  configured: boolean;
+  lastSyncedAt: string | null;
+  syncedItems: number;
+}
 
 export async function getInventory() {
-  return db.inventory.toArray();
+  return apiRequest<InventoryItem[]>("/inventory");
 }
 
 export async function addInventoryItem(item: InventoryItem) {
-  const existing = await db.inventory.get(item.id);
-
-  if (existing) {
-    await db.inventory.update(item.id, {
-      ...item,
-      quantity: existing.quantity + item.quantity,
-      restockQuantity:
-        existing.restockQuantity +
-        item.restockQuantity,
-    });
-  } else {
-    await db.inventory.put(item);
-  }
+  await apiRequest("/inventory", {
+    method: "POST",
+    body: JSON.stringify(item),
+  });
+  await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
 }
 
 export async function updateInventoryItem(
   item: InventoryItem,
   previousId = item.id
 ) {
-  await db.transaction("rw", db.inventory, async () => {
-    if (item.id !== previousId) {
-      const duplicate = await db.inventory.get(item.id);
-
-      if (duplicate) {
-        throw new Error("DUPLICATE_PRODUCT_ID");
-      }
-
-      await db.inventory.delete(previousId);
-    }
-
-    await db.inventory.put(item);
+  await apiRequest(`/inventory/${encodeURIComponent(previousId)}`, {
+    method: "PUT",
+    body: JSON.stringify(item),
   });
+  await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
 }
 
-export async function consumeStock(
-  productId: string,
-  qty: number
-) {
-  await db.transaction("rw", db.inventory, async () => {
-    const item = await db.inventory.get(productId);
+export async function getInventorySyncStatus() {
+  return apiRequest<InventorySyncStatus>("/inventory/sync-status");
+}
 
-    if (!item) return;
-
-    await db.inventory.update(productId, {
-      quantity: Math.max(0, item.quantity - qty),
-    });
+export async function syncInventoryFromGoogleSheet() {
+  const status = await apiRequest<InventorySyncStatus>("/inventory/sync", {
+    method: "POST",
   });
+
+  queryClient.setQueryData(inventorySyncStatusQueryKey, status);
+  await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
+
+  return status;
 }

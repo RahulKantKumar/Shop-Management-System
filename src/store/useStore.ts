@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { InvoicePDFData } from "@/components/InvoicePDF";
 
 export interface BillItem {
   id: string;
@@ -38,6 +39,8 @@ interface AppState {
   currentBillItems: BillItem[];
   billingDraft: BillingDraft;
   inventoryDraft: InventoryDraft;
+  lastSavedBillFingerprint: string | null;
+  lastSavedInvoiceData: InvoicePDFData | null;
 
   addBillItem: (item: BillItem) => void;
 
@@ -50,6 +53,10 @@ interface AppState {
   setBillingDraft: (draft: Partial<BillingDraft>) => void;
 
   resetBillingDraft: () => void;
+
+  setLastSavedBill: (fingerprint: string, invoiceData: InvoicePDFData) => void;
+
+  clearLastSavedBill: () => void;
 
   setInventoryDraft: (draft: Partial<InventoryDraft>) => void;
 
@@ -86,6 +93,8 @@ export const useStore = create<AppState>((set) => ({
   currentBillItems: [],
   billingDraft: emptyBillingDraft,
   inventoryDraft: emptyInventoryDraft,
+  lastSavedBillFingerprint: null,
+  lastSavedInvoiceData: null,
 
   addBillItem: (item) =>
     set((state) => {
@@ -145,6 +154,20 @@ export const useStore = create<AppState>((set) => ({
         ...emptyBillingDraft,
         items: [],
       },
+      lastSavedBillFingerprint: null,
+      lastSavedInvoiceData: null,
+    }),
+
+  setLastSavedBill: (fingerprint, invoiceData) =>
+    set({
+      lastSavedBillFingerprint: fingerprint,
+      lastSavedInvoiceData: invoiceData,
+    }),
+
+  clearLastSavedBill: () =>
+    set({
+      lastSavedBillFingerprint: null,
+      lastSavedInvoiceData: null,
     }),
 
   setInventoryDraft: (draft) =>

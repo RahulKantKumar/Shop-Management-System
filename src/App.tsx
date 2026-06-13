@@ -1,30 +1,15 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Route, Routes } from "react-router-dom";
-import { useEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { queryClient } from "@/lib/queryClient";
 import Index from "./pages/Index.tsx";
 import Billing from "./pages/Billing.tsx";
 import Inventory from "./pages/Inventory.tsx";
 import NotFound from "./pages/NotFound.tsx";
-import { seedInventory } from "./database/seed.ts";
-
-const queryClient = new QueryClient();
 
 const App = () => {
-  useEffect(() => {
-    const init = async () => {
-      try {
-        await seedInventory();
-      } catch (error) {
-        console.error("Failed to seed inventory", error);
-      }
-    };
-
-    init();
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
