@@ -27,6 +27,7 @@ import {
   ArrowUpRight,
   Zap,
   TrendingUp,
+  IndianRupee,
   Boxes,
   RefreshCw,
   CloudUpload,
@@ -36,6 +37,25 @@ import {
 import { cn } from "@/lib/utils";
 
 const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
+
+type LegacyBillLineItem = {
+  quantity?: number;
+  qty?: number;
+  inventoryRate?: number;
+  cost?: number;
+  unitCost?: number;
+  rate?: number;
+  productId?: string;
+  id?: string;
+  sku?: string;
+  barcode?: string;
+};
+
+type LegacyBill = Bill & {
+  subtotal?: number;
+  subTotal?: number;
+  items?: LegacyBillLineItem[];
+};
 
 const Home = () => {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
@@ -76,12 +96,49 @@ const Home = () => {
       toast.error("Could not sync the app online.");
     },
   });
-  const totalUnits = inventory.reduce((s, i) => s + i.quantity, 0);
   const inventoryValue = inventory.reduce(
     (s, i) => s + i.inventoryRate * i.quantity,
     0
   );
-  const revenue = bills.reduce((s, b) => s + b.total, 0);
+
+  // Today's profit: (billing amount + GST) minus inventory cost of sold items
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const endOfToday = new Date();
+  endOfToday.setHours(23, 59, 59, 999);
+
+  const todaysBills = bills.filter((b) => {
+    const d = new Date(b.date);
+    return d >= startOfToday && d <= endOfToday;
+  });
+
+  const billRevenueOf = (bill: Bill) =>
+    Number(bill.invoiceData?.total ?? bill.total ?? 0);
+
+  const computeBillCost = (bill: Bill) => {
+    const legacyBill = bill as LegacyBill;
+    const items: LegacyBillLineItem[] =
+      legacyBill.invoiceData?.items ?? legacyBill.items ?? [];
+    if (!Array.isArray(items) || items.length === 0) return 0;
+
+    return items.reduce((sum, item) => {
+      const qty = Number(item.quantity ?? item.qty ?? 0);
+      const productId = item.productId ?? item.id ?? item.sku ?? item.barcode;
+      const invItem = inventory.find(
+        (inv) => inv.id === productId || inv.id === String(productId)
+      );
+      const unitCost = Number(
+        item.inventoryRate ?? item.cost ?? item.unitCost ?? invItem?.inventoryRate ?? 0
+      );
+
+      return sum + qty * unitCost;
+    }, 0);
+  };
+
+  const revenueSum = todaysBills.reduce((s, b) => s + billRevenueOf(b), 0);
+  const costSum = todaysBills.reduce((s, b) => s + computeBillCost(b), 0);
+  const todaysProfit = revenueSum - costSum;
+
   const visibleBills = useMemo(() => {
     const query = billSearch.trim().toLowerCase();
     const compactQuery = query.replace(/[₹,\s]/g, "");
@@ -173,9 +230,16 @@ const Home = () => {
       {/* Stats */}
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 mt-6">
         <StatCard
+          label="Today's profit"
+          value={`₹${todaysProfit.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
+          hint={`${todaysBills.length} bill${todaysBills.length === 1 ? "" : "s"} today`}
+          icon={<IndianRupee className="w-5 h-5" />}
+          to="/billing"
+        />
+        <StatCard
           label="Today's revenue"
-          value={`₹${revenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-          hint={`${bills.length} bill${bills.length === 1 ? "" : "s"} printed`}
+          value={`₹${revenueSum.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
+          hint={`${todaysBills.length} bill${todaysBills.length === 1 ? "" : "s"} today`}
           icon={<TrendingUp className="w-5 h-5" />}
           to="/billing"
         />
@@ -184,13 +248,6 @@ const Home = () => {
           value={`₹${inventoryValue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
           hint={`${inventory.length} unique SKUs`}
           icon={<Boxes className="w-5 h-5" />}
-          to="/inventory"
-        />
-        <StatCard
-          label="Units in stock"
-          value={totalUnits.toLocaleString("en-IN")}
-          hint="Across all products"
-          icon={<Package className="w-5 h-5" />}
           to="/inventory"
         />
       </section>

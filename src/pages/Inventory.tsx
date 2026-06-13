@@ -35,6 +35,15 @@ const Inventory = () => {
   const inventoryDraft = useStore((state) => state.inventoryDraft);
   const setInventoryDraft = useStore((state) => state.setInventoryDraft);
   const [showStats, setShowStats] = useState(false);
+  const [errors, setErrors] = useState<{
+    productName?: boolean;
+    productId?: boolean;
+    quantity?: boolean;
+    restockQuantity?: boolean;
+    inventoryRate?: boolean;
+    billingRate?: boolean;
+    gstRate?: boolean;
+  }>({});
   const {
     productId,
     productName,
@@ -78,6 +87,7 @@ const Inventory = () => {
       restockQuantity: "",
       editingId: null,
     });
+    setErrors({});
   };
 
   const editItem = (item: InventoryItem) => {
@@ -91,38 +101,107 @@ const Inventory = () => {
       quantity: String(item.quantity),
       restockQuantity: String(item.restockQuantity),
     });
+    setErrors({});
   };
 
   const submit = async () => {
-    if (!productName.trim()) return toast.error("Product name is required.");
-    if (!productId.trim()) return toast.error("Product ID is required.");
-    if (!quantity.trim()) return toast.error("Quantity is required.");
-    if (!restockQuantity.trim())
-      return toast.error("Restock quantity is required.");
-    if (!inventoryRate.trim())
-      return toast.error("Inventory rate is required.");
-    if (!billingRate.trim()) return toast.error("Billing rate is required.");
-    if (!gstRate.trim()) return toast.error("GST rate is required.");
+    let hasError = false;
+    const newErrors: typeof errors = {};
+
+    if (!productName.trim()) {
+      newErrors.productName = true;
+      hasError = true;
+    }
+    if (!productId.trim()) {
+      newErrors.productId = true;
+      hasError = true;
+    }
+    if (!quantity.trim()) {
+      newErrors.quantity = true;
+      hasError = true;
+    }
+    if (!restockQuantity.trim()) {
+      newErrors.restockQuantity = true;
+      hasError = true;
+    }
+    if (!inventoryRate.trim()) {
+      newErrors.inventoryRate = true;
+      hasError = true;
+    }
+    if (!billingRate.trim()) {
+      newErrors.billingRate = true;
+      hasError = true;
+    }
+    if (!gstRate.trim()) {
+      newErrors.gstRate = true;
+      hasError = true;
+    }
+
+    if (hasError) {
+      setErrors((prev) => ({ ...prev, ...newErrors }));
+      if (!productName.trim()) return toast.error("Product name is required.");
+      if (!productId.trim()) return toast.error("Product ID is required.");
+      if (!quantity.trim()) return toast.error("Quantity is required.");
+      if (!restockQuantity.trim()) return toast.error("Restock quantity is required.");
+      if (!inventoryRate.trim()) return toast.error("Inventory rate is required.");
+      if (!billingRate.trim()) return toast.error("Billing rate is required.");
+      if (!gstRate.trim()) return toast.error("GST rate is required.");
+      return;
+    }
 
     const ir = Number(inventoryRate);
     const br = Number(billingRate);
     const gst = Number(gstRate);
     const qty = Number(quantity);
     const restockQty = Number(restockQuantity);
+
     if (!Number.isFinite(qty) || qty < 0 || (!isEditing && qty <= 0)) {
-      return toast.error("Enter a valid quantity.");
+      newErrors.quantity = true;
+      hasError = true;
     }
     if (!Number.isFinite(restockQty) || restockQty < 0) {
-      return toast.error("Enter a valid restock quantity.");
+      newErrors.restockQuantity = true;
+      hasError = true;
     }
-    if (!Number.isFinite(ir) || ir <= 0)
-      return toast.error("Enter a valid inventory rate.");
-    if (!Number.isFinite(br) || br <= 0)
-      return toast.error("Enter a valid billing rate.");
-    if (br < ir)
-      return toast.error("Billing rate must be equal to or greater than inventory rate.");
-    if (!Number.isFinite(gst) || gst < 0 || gst > 100)
-      return toast.error("Enter a valid GST rate between 0 and 100.");
+    if (!Number.isFinite(ir) || ir <= 0) {
+      newErrors.inventoryRate = true;
+      hasError = true;
+    }
+    if (!Number.isFinite(br) || br <= 0) {
+      newErrors.billingRate = true;
+      hasError = true;
+    }
+    if (Number.isFinite(br) && Number.isFinite(ir) && br < ir) {
+      newErrors.billingRate = true;
+      hasError = true;
+    }
+    if (!Number.isFinite(gst) || gst < 0 || gst > 100) {
+      newErrors.gstRate = true;
+      hasError = true;
+    }
+
+    if (hasError) {
+      setErrors((prev) => ({ ...prev, ...newErrors }));
+      if (!Number.isFinite(qty) || qty < 0 || (!isEditing && qty <= 0)) {
+        return toast.error("Enter a valid quantity.");
+      }
+      if (!Number.isFinite(restockQty) || restockQty < 0) {
+        return toast.error("Enter a valid restock quantity.");
+      }
+      if (!Number.isFinite(ir) || ir <= 0) {
+        return toast.error("Enter a valid inventory rate.");
+      }
+      if (!Number.isFinite(br) || br <= 0) {
+        return toast.error("Enter a valid billing rate.");
+      }
+      if (br < ir) {
+        return toast.error("Billing rate must be equal to or greater than inventory rate.");
+      }
+      if (!Number.isFinite(gst) || gst < 0 || gst > 100) {
+        return toast.error("Enter a valid GST rate between 0 and 100.");
+      }
+      return;
+    }
 
     const item = {
       id: productId.trim(),
@@ -147,6 +226,7 @@ const Inventory = () => {
     } catch (error) {
       if (error instanceof Error && error.message === "DUPLICATE_PRODUCT_ID") {
         toast.error("A product with this ID already exists.");
+        setErrors((prev) => ({ ...prev, productId: true }));
         return;
       }
 
@@ -219,24 +299,32 @@ const Inventory = () => {
             <Input
               required
               value={productName}
-              onChange={(e) =>
+              onChange={(e) => {
                 setInventoryDraft({
                   productName: e.target.value,
-                })
-              }
+                });
+                if (errors.productName) {
+                  setErrors((prev) => ({ ...prev, productName: false }));
+                }
+              }}
               placeholder="e.g. LED Bulb 9W"
+              error={errors.productName}
             />
           </Field>
           <Field label="Product Id">
             <Input
               required
               value={productId}
-              onChange={(e) =>
+              onChange={(e) => {
                 setInventoryDraft({
                   productId: e.target.value,
-                })
-              }
+                });
+                if (errors.productId) {
+                  setErrors((prev) => ({ ...prev, productId: false }));
+                }
+              }}
               placeholder="Product ID"
+              error={errors.productId}
             />
           </Field>
           <Field label="Quantity">
@@ -250,10 +338,14 @@ const Inventory = () => {
                   setInventoryDraft({
                     quantity: value,
                   });
+                  if (errors.quantity) {
+                    setErrors((prev) => ({ ...prev, quantity: false }));
+                  }
                 }
               }}
               placeholder="0"
               inputMode="numeric"
+              error={errors.quantity}
             />
           </Field>
           <Field label="Restock Quantity">
@@ -267,10 +359,14 @@ const Inventory = () => {
                   setInventoryDraft({
                     restockQuantity: value,
                   });
+                  if (errors.restockQuantity) {
+                    setErrors((prev) => ({ ...prev, restockQuantity: false }));
+                  }
                 }
               }}
               placeholder="0"
               inputMode="numeric"
+              error={errors.restockQuantity}
             />
           </Field>
           <Field label="Inventory Rate (₹)">
@@ -284,10 +380,14 @@ const Inventory = () => {
                   setInventoryDraft({
                     inventoryRate: value,
                   });
+                  if (errors.inventoryRate) {
+                    setErrors((prev) => ({ ...prev, inventoryRate: false }));
+                  }
                 }
               }}
               placeholder="Cost price"
               inputMode="decimal"
+              error={errors.inventoryRate}
             />
           </Field>
           <Field label="Billing Rate (₹)">
@@ -301,10 +401,14 @@ const Inventory = () => {
                   setInventoryDraft({
                     billingRate: value,
                   });
+                  if (errors.billingRate) {
+                    setErrors((prev) => ({ ...prev, billingRate: false }));
+                  }
                 }
               }}
               placeholder="Selling price"
               inputMode="decimal"
+              error={errors.billingRate}
             />
           </Field>
           <Field label="GST Rate (%)">
@@ -321,11 +425,15 @@ const Inventory = () => {
                     setInventoryDraft({
                       gstRate: value,
                     });
+                    if (errors.gstRate) {
+                      setErrors((prev) => ({ ...prev, gstRate: false }));
+                    }
                   }
                 }
               }}
               placeholder="e.g. 18"
               inputMode="decimal"
+              error={errors.gstRate}
             />
           </Field>
           <div className="flex items-end">

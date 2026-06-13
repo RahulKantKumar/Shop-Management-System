@@ -47,8 +47,19 @@ const Billing = () => {
   const billingDraft = useStore((state) => state.billingDraft);
   const setBillingDraft = useStore((state) => state.setBillingDraft);
   const resetBillingDraft = useStore((state) => state.resetBillingDraft);
+  const lastSavedBillFingerprint = useStore(
+    (state) => state.lastSavedBillFingerprint
+  );
+  const lastSavedInvoiceData = useStore((state) => state.lastSavedInvoiceData);
+  const setLastSavedBill = useStore((state) => state.setLastSavedBill);
   const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [errors, setErrors] = useState<{
+    customer?: boolean;
+    mobile?: boolean;
+    product?: boolean;
+    qty?: boolean;
+  }>({});
   const {
     customer,
     mobile,
@@ -107,7 +118,19 @@ const Billing = () => {
   );
 
   const total = taxableValue + cgstAmount + sgstAmount;
-  const mobileRegex = /^[5-9]\d{0,9}$/;
+  const billFingerprint = JSON.stringify({
+    customer: customer.trim(),
+    mobile: mobile.trim(),
+    email: email.trim(),
+    address: address.trim(),
+    paymentMode,
+    discount,
+    items,
+  });
+  const isReprint =
+    lastSavedBillFingerprint === billFingerprint && lastSavedInvoiceData !== null;
+  const mobileInputRegex = /^[5-9]\d{0,9}$/;
+  const mobileRegex = /^[5-9]\d{9}$/;
   const isExactSelected = selectedItem && query === selectedItem.name;
   const filtered = isExactSelected
     ? inventory
@@ -117,30 +140,46 @@ const Billing = () => {
 
   const resetForm = () => {
     resetBillingDraft();
+    setErrors({});
   };
 
   const addItem = () => {
+    let hasError = false;
+    const newErrors: typeof errors = {};
+
     if (!matched) {
-      return toast.error("No matching product. Try the Product Index.");
+      toast.error("No matching product. Try the Product Index.");
+      newErrors.product = true;
+      hasError = true;
     }
 
     const q = Number(qty);
 
     if (!q || q <= 0) {
-      return toast.error("Enter a valid quantity.");
+      toast.error("Enter a valid quantity.");
+      newErrors.qty = true;
+      hasError = true;
+    } else {
+      const existingQty = items.find((p) => p.id === matched?.id)?.qty ?? 0;
+      if (matched && q + existingQty > matched.quantity) {
+        toast.error(`Only ${matched.quantity} in stock.`);
+        newErrors.qty = true;
+        hasError = true;
+      }
     }
 
-    const existingQty = items.find((p) => p.id === matched.id)?.qty ?? 0;
-
-    if (q + existingQty > matched.quantity) {
-      return toast.error(`Only ${matched.quantity} in stock.`);
+    if (hasError) {
+      setErrors((prev) => ({ ...prev, ...newErrors }));
+      return;
     }
 
-    const existing = items.find((p) => p.id === matched.id);
+    setErrors((prev) => ({ ...prev, product: false, qty: false }));
+
+    const existing = items.find((p) => p.id === matched!.id);
 
     const nextItems: BillItem[] = existing
       ? items.map((p) =>
-          p.id === matched.id
+          p.id === matched!.id
             ? {
                 ...p,
                 qty: p.qty + q,
@@ -150,10 +189,10 @@ const Billing = () => {
       : [
           ...items,
           {
-            id: matched.id,
-            name: matched.name,
-            rate: matched.billingRate,
-            gstRate: matched.gstRate,
+            id: matched!.id,
+            name: matched!.name,
+            rate: matched!.billingRate,
+            gstRate: matched!.gstRate,
             qty: q,
           },
         ];
@@ -173,44 +212,71 @@ const Billing = () => {
     });
 
   const printBill = async () => {
+    let hasError = false;
+    const newErrors: typeof errors = {};
+
     if (!items.length) {
-      return toast.error("Add items to the bill first.");
+      toast.error("Add items to the bill first.");
     }
 
     if (!customer.trim()) {
-      return toast.error("Enter customer name.");
+      toast.error("Enter customer name.");
+      newErrors.customer = true;
+      hasError = true;
     }
 
-    const invoiceId = `INV-${1000 + bills.length + 1}`;
-    const invoiceDate = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-    const invoiceTime = new Date().toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true,
-    });
-    const invoiceDateWithTime = `${invoiceDate} ${invoiceTime}`;
+    if (!mobileRegex.test(mobile.trim())) {
+      toast.error("Enter a valid 10-digit mobile number.");
+      newErrors.mobile = true;
+      hasError = true;
+    }
 
-    const invoiceData: InvoicePDFData = {
-      invoiceId,
-      date: invoiceDateWithTime,
-      customerName: customer.trim(),
-      phone: mobile.trim(),
-      email: email.trim(),
-      address: address.trim(),
-      paymentMode,
-      items,
-      subtotal,
-      discountPct,
-      discountAmount: discountAmt,
-      taxableValue,
-      cgstAmount,
-      sgstAmount,
-      total,
-    };
+    if (hasError || !items.length) {
+      if (hasError) {
+        setErrors((prev) => ({ ...prev, ...newErrors }));
+      }
+      return;
+    }
+
+    setErrors((prev) => ({ ...prev, customer: false, mobile: false }));
+
+    let invoiceData: InvoicePDFData;
+
+    if (isReprint && lastSavedInvoiceData) {
+      invoiceData = lastSavedInvoiceData;
+    } else {
+      const invoiceId = `INV-${1000 + bills.length + 1}`;
+      const invoiceDate = new Date().toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
+      const invoiceTime = new Date().toLocaleTimeString("en-IN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+      const invoiceDateWithTime = `${invoiceDate} ${invoiceTime}`;
+
+      invoiceData = {
+        invoiceId,
+        date: invoiceDateWithTime,
+        customerName: customer.trim(),
+        phone: mobile.trim(),
+        email: email.trim(),
+        address: address.trim(),
+        paymentMode,
+        items,
+        subtotal,
+        discountPct,
+        discountAmount: discountAmt,
+        taxableValue,
+        cgstAmount,
+        sgstAmount,
+        total,
+      };
+    }
+
     let pendingPrintUrl: string | null = null;
 
     try {
@@ -225,18 +291,24 @@ const Billing = () => {
       const url = URL.createObjectURL(blob);
       pendingPrintUrl = url;
 
-      await saveBill({
-        id: invoiceId,
-        customer: customer.trim(),
-        email: email.trim(),
-        address: address.trim(),
-        total,
-        date: new Date().toISOString(),
-        invoiceData,
-      }, items.map((item) => ({ id: item.id, qty: item.qty })));
+      if (!isReprint) {
+        await saveBill(
+          {
+            id: invoiceData.invoiceId,
+            customer: customer.trim(),
+            email: email.trim(),
+            address: address.trim(),
+            total,
+            date: new Date().toISOString(),
+            invoiceData,
+          },
+          items.map((item) => ({ id: item.id, qty: item.qty }))
+        );
+        setLastSavedBill(billFingerprint, invoiceData);
+      }
 
       const printFrame = document.createElement("iframe");
-      printFrame.setAttribute("title", `Print invoice ${invoiceId}`);
+      printFrame.setAttribute("title", `Print invoice ${invoiceData.invoiceId}`);
       printFrame.style.position = "fixed";
       printFrame.style.right = "0";
       printFrame.style.bottom = "0";
@@ -259,14 +331,22 @@ const Billing = () => {
         URL.revokeObjectURL(url);
       }, 60000);
 
-      toast.success("Bill saved. Print dialog opened.");
+      toast.success(
+        isReprint
+          ? "Print dialog opened."
+          : "Bill saved. Print dialog opened."
+      );
     } catch (error) {
       if (pendingPrintUrl) {
         URL.revokeObjectURL(pendingPrintUrl);
       }
 
       console.error(error);
-      toast.error("Could not print and save the bill.");
+      toast.error(
+        isReprint
+          ? "Could not print the bill."
+          : "Could not print and save the bill."
+      );
     } finally {
       setIsPrintingBill(false);
     }
@@ -300,12 +380,16 @@ const Billing = () => {
             <Field label="Customer Name" icon={<User className="w-4 h-4" />}>
               <Input
                 value={customer}
-                onChange={(e) =>
+                onChange={(e) => {
                   setBillingDraft({
                     customer: e.target.value,
-                  })
-                }
+                  });
+                  if (errors.customer) {
+                    setErrors((prev) => ({ ...prev, customer: false }));
+                  }
+                }}
                 placeholder="e.g. Rohan Sharma"
+                error={errors.customer}
               />
             </Field>
 
@@ -315,15 +399,19 @@ const Billing = () => {
                 onChange={(e) => {
                   const value = e.target.value;
 
-                  if (mobileRegex.test(value) || value === "") {
+                  if (mobileInputRegex.test(value) || value === "") {
                     setBillingDraft({
                       mobile: value,
                     });
+                    if (errors.mobile) {
+                      setErrors((prev) => ({ ...prev, mobile: false }));
+                    }
                   }
                 }}
-                placeholder="Enter mobile number"
+                placeholder="10-digit mobile number"
                 inputMode="numeric"
                 maxLength={10}
+                error={errors.mobile}
               />
             </Field>
           </div>
@@ -394,11 +482,15 @@ const Billing = () => {
                         productIndex: "",
                       });
                       setShowDropdown(true);
+                      if (errors.product) {
+                        setErrors((prev) => ({ ...prev, product: false }));
+                      }
                     }}
                     onFocus={() => setShowDropdown(true)}
                     onClick={() => setShowDropdown(true)}
                     onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
                     placeholder="Search by name"
+                    error={errors.product}
                   />
 
                   {showDropdown && filtered.length > 0 && (
@@ -417,6 +509,9 @@ const Billing = () => {
                                 selectedId: item.id,
                               });
                               setShowDropdown(false);
+                              if (errors.product) {
+                                setErrors((prev) => ({ ...prev, product: false }));
+                              }
                             }}
                             className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
                               isSelected
@@ -441,8 +536,12 @@ const Billing = () => {
                       productIndex: e.target.value,
                       selectedId: null,
                     });
+                    if (errors.product) {
+                      setErrors((prev) => ({ ...prev, product: false }));
+                    }
                   }}
                   placeholder="e.g. DE-001"
+                  error={errors.product}
                 />
               </Field>
             </div>
@@ -459,10 +558,14 @@ const Billing = () => {
                       setBillingDraft({
                         qty: value,
                       });
+                      if (errors.qty) {
+                        setErrors((prev) => ({ ...prev, qty: false }));
+                      }
                     }
                   }}
                   placeholder="0"
                   inputMode="numeric"
+                  error={errors.qty}
                 />
               </Field>
 
@@ -643,7 +746,11 @@ const Billing = () => {
               className="w-full sm:w-auto shrink-0 h-10 px-5 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow text-base font-semibold whitespace-nowrap"
             >
               <Printer className="w-4 h-4 mr-2" />
-              {isPrintingBill ? "Preparing..." : "Print Bill"}
+              {isPrintingBill
+                ? "Preparing..."
+                : isReprint
+                  ? "Reprint Bill"
+                  : "Print Bill"}
             </Button>
           </div>
         </div>
