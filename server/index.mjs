@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { initialInventory } from "./seed.mjs";
 
-const rootDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDirectory = path.resolve(__dirname, "..");
 const sqlitePath = path.resolve(process.env.SQLITE_PATH ?? path.join(rootDirectory, "data", "shop.sqlite"));
 const distDirectory = path.join(rootDirectory, "dist");
 const serveStatic = process.argv.includes("--serve-static");
@@ -18,6 +20,9 @@ const googleBackupApiUrl =
 const backupReminderDayMs = 24 * 60 * 60 * 1000;
 
 mkdirSync(path.dirname(sqlitePath), { recursive: true });
+
+console.log("SQLite Database:", sqlitePath);
+console.log("SQLite Database:", process.env.SQLITE_PATH || sqlitePath);
 
 const db = new Database(sqlitePath);
 db.pragma("journal_mode = WAL");
@@ -686,10 +691,20 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, () => {
-  console.log(`SQLite API listening on http://localhost:${port}`);
-  console.log(`SQLite database: ${sqlitePath}`);
-});
+export { db };
+
+export function startServer(options = {}) {
+  const listenPort = options.port ?? port;
+
+  return new Promise((resolve, reject) => {
+    server.listen(listenPort, () => {
+      console.log(`[API] SQLite API listening on http://localhost:${listenPort}`);
+      console.log(`[API] SQLite database: ${sqlitePath}`);
+      resolve({ port: listenPort, server, db });
+    });
+    server.on("error", reject);
+  });
+}
 
 function shutdown() {
   server.close(() => {
@@ -698,5 +713,12 @@ function shutdown() {
   });
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+// Standalone mode: node server/index.mjs
+if (process.argv[1] === __filename) {
+  server.listen(port, () => {
+    console.log(`[API] SQLite API listening on http://localhost:${port}`);
+    console.log(`[API] SQLite database: ${sqlitePath}`);
+  });
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}

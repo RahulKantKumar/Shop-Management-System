@@ -1,8 +1,13 @@
+/**
+ * Legacy standalone dev script (no Electron).
+ * Starts the API server and Vite together in the terminal.
+ * For the full Electron experience, use: npm run dev
+ */
 import { spawn } from "node:child_process";
 
 const children = [
   spawn(process.execPath, ["server/index.mjs"], { stdio: "inherit" }),
-  spawn(process.execPath, ["node_modules/vite/bin/vite.js"], { stdio: "inherit" }),
+  spawn(process.execPath, ["node_modules/vite/bin/vite.js", "--port", "3000"], { stdio: "inherit" }),
 ];
 let shuttingDown = false;
 

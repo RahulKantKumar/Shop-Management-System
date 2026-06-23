@@ -479,7 +479,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
             </View>
             <View style={styles.transactionItem}>
               <Text style={styles.transactionLabel}>Place of Sale</Text>
-              <Text style={styles.transactionValue}>Patna, Bihar</Text>
+              <Text style={styles.transactionValue}>Jaganpura, Patna, Bihar</Text>
             </View>
             <View style={[styles.transactionItem, styles.transactionItemLast]}>
               <Text style={styles.transactionLabel}>Payment Mode</Text>

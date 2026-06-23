@@ -485,7 +485,7 @@ const Inventory = () => {
             />
           </div>
         </div>
-        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[42vh] overflow-y-auto">
+        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[48vh] overflow-y-auto">
           <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">

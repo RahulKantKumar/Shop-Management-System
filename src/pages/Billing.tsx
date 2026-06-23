@@ -245,7 +245,7 @@ const Billing = () => {
     if (isReprint && lastSavedInvoiceData) {
       invoiceData = lastSavedInvoiceData;
     } else {
-      const invoiceId = `INV-${1000 + bills.length + 1}`;
+      const invoiceId = `INV-${100000000 + bills.length + 1}`;
       const invoiceDate = new Date().toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",
@@ -354,7 +354,7 @@ const Billing = () => {
 
   const rows: Array<BillItem | undefined> = [
     ...items,
-    ...Array.from({ length: Math.max(0, 10 - items.length) }, () => undefined),
+    ...Array.from({ length: Math.max(0, 12 - items.length) }, () => undefined),
   ];
 
   return (
@@ -591,7 +591,7 @@ const Billing = () => {
           </span>
         </div>
 
-        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[34vh] overflow-y-auto">
+        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[36vh] overflow-y-auto">
           <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">

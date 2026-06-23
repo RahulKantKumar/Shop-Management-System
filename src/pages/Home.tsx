@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+﻿import { lazy, Suspense, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -288,39 +288,39 @@ const Home = () => {
           </div>
         ) : (
           <div className="shop-table-container max-h-[21.25rem] overflow-y-auto">
-          <ul className="divide-y divide-border">
-            {visibleBills.map((b) => {
-              const phone = b.invoiceData?.phone?.trim();
+            <ul className="divide-y divide-border">
+              {visibleBills.map((b) => {
+                const phone = b.invoiceData?.phone?.trim();
 
-              return (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  onClick={() => setSelectedBill(b)}
-                  className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
-                  aria-label={`View invoice ${b.id} for ${b.customer}`}
-                >
-                  <div className="min-w-0">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <p className="truncate font-semibold">{b.customer}</p>
-                      {phone && (
-                        <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
-                          {phone}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {b.id} · {new Date(b.date).toLocaleString()}
-                    </p>
-                  </div>
-                  <span className="font-bold tabular-nums">
-                    ₹{b.total.toFixed(2)}
-                  </span>
-                </button>
-              </li>
-              );
-            })}
-          </ul>
+                return (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBill(b)}
+                      className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
+                      aria-label={`View invoice ${b.id} for ${b.customer}`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <p className="truncate font-semibold">{b.customer}</p>
+                          {phone && (
+                            <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                              {phone}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {b.id} · {new Date(b.date).toLocaleString()}
+                        </p>
+                      </div>
+                      <span className="font-bold tabular-nums">
+                        ₹{b.total.toFixed(2)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
       </section>
@@ -444,21 +444,18 @@ const BackupAction = ({
   const statusLabel = isLoading
     ? "Checking sync status..."
     : hasStatusError
-      ? "Online sync unavailable"
-      : status?.lastBackedUpAt
-        ? `Last synced ${new Date(status.lastBackedUpAt).toLocaleString(
-            "en-IN",
-            {
-              dateStyle: "medium",
-              timeStyle: "short",
-            }
-          )}`
-        : "Not synced yet";
+    ? "Online sync unavailable"
+    : status?.lastBackedUpAt
+    ? `Last synced ${new Date(status.lastBackedUpAt).toLocaleString("en-IN", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })}`
+    : "Not synced yet";
   const reminderLabel = isUrgent
     ? "Sync today"
     : isDue
-      ? "Sync reminder"
-      : "Online sync status";
+    ? "Sync reminder"
+    : "Online sync status";
 
   return (
     <div
@@ -467,8 +464,8 @@ const BackupAction = ({
         isUrgent
           ? "border-destructive/25 bg-destructive/[0.05]"
           : isDue
-            ? "border-yellow-500/25 bg-yellow-500/[0.05]"
-            : "border-emerald-500/20 bg-emerald-500/[0.04]"
+          ? "border-yellow-500/25 bg-yellow-500/[0.05]"
+          : "border-emerald-500/20 bg-emerald-500/[0.04]"
       )}
     >
       <div className="min-w-0">
@@ -483,8 +480,8 @@ const BackupAction = ({
               isUrgent
                 ? "bg-destructive/10 text-destructive"
                 : isDue
-                  ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
-                  : "bg-emerald-500/10 text-emerald-600"
+                ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
+                : "bg-emerald-500/10 text-emerald-600"
             )}
           >
             {isUrgent ? "Required" : isDue ? "Reminder" : "Protected"}
