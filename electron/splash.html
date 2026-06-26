@@ -3,41 +3,132 @@
   <head>
     <meta charset="UTF-8" />
     <title>Loading</title>
+
     <style>
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         margin: 0;
-        background: #0f172a;
+        height: 100vh;
         display: flex;
         align-items: center;
         justify-content: center;
-        height: 100vh;
-        font-family: Segoe UI, sans-serif;
-        color: white;
+        overflow: hidden;
+        font-family: "Segoe UI", sans-serif;
+        background: linear-gradient(
+          135deg,
+          #151a21 0%,
+          #262d35 50%,
+          #151a21 100%
+        );
+        color: #fafafa;
+      }
+
+      /* Decorative electric-yellow glows */
+      body::before {
+        content: "";
+        position: fixed;
+        width: 400px;
+        height: 400px;
+        background: radial-gradient(
+          circle,
+          rgba(255, 191, 5, 0.22),
+          transparent 70%
+        );
+        top: -100px;
+        right: -100px;
+        pointer-events: none;
+      }
+
+      body::after {
+        content: "";
+        position: fixed;
+        width: 350px;
+        height: 350px;
+        background: radial-gradient(
+          circle,
+          rgba(255, 207, 51, 0.15),
+          transparent 70%
+        );
+        bottom: -120px;
+        left: -120px;
+        pointer-events: none;
       }
 
       .container {
         text-align: center;
+        width: 320px;
+        z-index: 1;
       }
 
       .logo {
-        width: 80px;
-        height: 80px;
-        margin-bottom: 20px;
+        width: 96px;
+        height: 96px;
+        margin-bottom: 18px;
+        animation: pulse 2s ease-in-out infinite;
+        filter: drop-shadow(0 0 24px rgba(255, 191, 5, 0.55));
       }
 
-      .loader {
-        width: 42px;
-        height: 42px;
-        border: 3px solid rgba(255, 255, 255, 0.2);
-        border-top-color: #38bdf8;
-        border-radius: 50%;
-        animation: spin 1s linear infinite;
-        margin: auto;
+      h2 {
+        margin: 0;
+        font-size: 32px;
+        font-weight: 700;
+        letter-spacing: 1.5px;
+        color: #ffcf33;
+        text-shadow: 0 0 10px rgba(255, 191, 5, 0.25),
+          0 0 20px rgba(255, 191, 5, 0.15);
       }
 
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
+      .subtitle {
+        margin-top: 6px;
+        margin-bottom: 28px;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.7);
+        letter-spacing: 0.4px;
+      }
+
+      .progress-container {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 191, 5, 0.15);
+      }
+
+      .progress-bar {
+        height: 100%;
+        width: 40%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #ffbf05, #ffcf33, #ffe066, #ffbf05);
+        animation: loading 1.8s ease-in-out infinite;
+      }
+
+      .loading-text {
+        margin-top: 12px;
+        font-size: 12px;
+        color: rgba(255, 255, 255, 0.75);
+        letter-spacing: 0.5px;
+      }
+
+      @keyframes loading {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(350%);
+        }
+      }
+
+      @keyframes pulse {
+        0%,
+        100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.05);
         }
       }
     </style>
@@ -45,9 +136,21 @@
 
   <body>
     <div class="container">
-      <img src="../src/assets/logo.png" class="logo" />
+      <img
+        src="../src/assets/logo.png"
+        class="logo"
+        alt="Dev Electricals Logo"
+      />
+
       <h2>DEV ELECTRICALS</h2>
-      <div class="loader"></div>
+
+      <div class="subtitle">Shop Management System</div>
+
+      <div class="progress-container">
+        <div class="progress-bar"></div>
+      </div>
+
+      <div class="loading-text">Initializing application...</div>
     </div>
   </body>
 </html>

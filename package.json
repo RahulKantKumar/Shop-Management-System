@@ -1,9 +1,18 @@
 {
-  "name": "Dev Electricals",
+  "name": "dev-electricals",
+  "productName": "Dev Electricals",
+  "description": "Shop Management System",
+  "author": "Rahul Kant Kumar",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "main": "electron/main.cjs",
+  "build": {
+    "artifactName": "${productName} v${version}.${ext}",
+    "win": {
+      "icon": "./public/assets/logoXl.ico"
+    }
+  },
   "scripts": {
     "postinstall": "cd node_modules/better-sqlite3 && npx prebuild-install --runtime node || true",
     "dev": "electron .",
@@ -49,7 +58,7 @@
     "@radix-ui/react-tooltip": "^1.2.7",
     "@react-pdf/renderer": "^4.5.1",
     "@tanstack/react-query": "^5.83.0",
-    "better-sqlite3": "^11.9.1",
+    "better-sqlite3": "^12.11.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
