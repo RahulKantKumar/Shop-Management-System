@@ -171,7 +171,7 @@ const Inventory = () => {
       newErrors.billingRate = true;
       hasError = true;
     }
-    if (Number.isFinite(br) && Number.isFinite(ir) && br < ir) {
+    if (!Number.isFinite(br) || br <= 0) {
       newErrors.billingRate = true;
       hasError = true;
     }
@@ -192,10 +192,10 @@ const Inventory = () => {
         return toast.error("Enter a valid inventory rate.");
       }
       if (!Number.isFinite(br) || br <= 0) {
-        return toast.error("Enter a valid billing rate.");
+        return toast.error("Enter a valid selling price.");
       }
-      if (br < ir) {
-        return toast.error("Billing rate must be equal to or greater than inventory rate.");
+      if (!Number.isFinite(br) || br < ir) {
+        return toast.error("Selling price must be equal to or greater than inventory rate.");
       }
       if (!Number.isFinite(gst) || gst < 0 || gst > 100) {
         return toast.error("Enter a valid GST rate between 0 and 100.");
@@ -390,7 +390,7 @@ const Inventory = () => {
               error={errors.inventoryRate}
             />
           </Field>
-          <Field label="Billing Rate (₹)">
+          <Field label="Selling Price (₹)">
             <Input
               required
               value={billingRate}
@@ -495,7 +495,7 @@ const Inventory = () => {
                   Inventory Rate (₹)
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-32">
-                  Billing Rate (₹)
+                  Selling Price (₹)
                 </th>
                 <th className="text-right font-semibold px-4 py-1.5 w-28">
                   GST (%)

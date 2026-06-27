@@ -24,7 +24,19 @@ mkdirSync(path.dirname(sqlitePath), { recursive: true });
 console.log("SQLite Database:", sqlitePath);
 console.log("SQLite Database:", process.env.SQLITE_PATH || sqlitePath);
 
-const db = new Database(sqlitePath);
+const nativeBindingPath = path.join(
+  rootDirectory,
+  "node_modules",
+  "better-sqlite3",
+  "build",
+  "Release",
+  "better_sqlite3.node"
+);
+const dbOptions =
+  process.versions.electron && existsSync(nativeBindingPath)
+    ? { nativeBinding: nativeBindingPath }
+    : undefined;
+const db = new Database(sqlitePath, dbOptions);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 
@@ -613,6 +625,16 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
 
   try {
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+    if (request.method === "OPTIONS") {
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/api/health") {
       sendJson(response, 200, { database: sqlitePath });
       return;
@@ -698,7 +720,7 @@ export function startServer(options = {}) {
 
   return new Promise((resolve, reject) => {
     server.listen(listenPort, () => {
-      console.log(`[API] SQLite API listening on http://localhost:${listenPort}`);
+      console.log(`[API] SQLite API listening on http://127.0.0.1:${listenPort}`);
       console.log(`[API] SQLite database: ${sqlitePath}`);
       resolve({ port: listenPort, server, db });
     });
@@ -716,7 +738,7 @@ function shutdown() {
 // Standalone mode: node server/index.mjs
 if (process.argv[1] === __filename) {
   server.listen(port, () => {
-    console.log(`[API] SQLite API listening on http://localhost:${port}`);
+    console.log(`[API] SQLite API listening on http://127.0.0.1:${port}`);
     console.log(`[API] SQLite database: ${sqlitePath}`);
   });
   process.on("SIGINT", shutdown);

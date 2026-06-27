@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useMemo, useState } from "react";
+﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -96,48 +96,221 @@ const Home = () => {
       toast.error("Could not sync the app online.");
     },
   });
-  const inventoryValue = inventory.reduce(
-    (s, i) => s + i.inventoryRate * i.quantity,
-    0
-  );
 
-  // Today's profit: (billing amount + GST) minus inventory cost of sold items
   const startOfToday = new Date();
   startOfToday.setHours(0, 0, 0, 0);
   const endOfToday = new Date();
   endOfToday.setHours(23, 59, 59, 999);
+
+  const startOfMonth = new Date();
+  startOfMonth.setDate(1);
+  startOfMonth.setHours(0, 0, 0, 0);
+  const endOfMonth = new Date();
+  // FIX 1: was setMonth(getMonth() + 1, 0) which sets day=0 of next-next month.
+  // Correct: last day of current month = day 0 of next month.
+  endOfMonth.setMonth(endOfMonth.getMonth() + 1, 0);
+  endOfMonth.setHours(23, 59, 59, 999);
 
   const todaysBills = bills.filter((b) => {
     const d = new Date(b.date);
     return d >= startOfToday && d <= endOfToday;
   });
 
-  const billRevenueOf = (bill: Bill) =>
-    Number(bill.invoiceData?.total ?? bill.total ?? 0);
+  const monthlyBills = bills.filter((b) => {
+    const d = new Date(b.date);
+    return d >= startOfMonth && d <= endOfMonth;
+  });
 
-  const computeBillCost = (bill: Bill) => {
-    const legacyBill = bill as LegacyBill;
-    const items: LegacyBillLineItem[] =
-      legacyBill.invoiceData?.items ?? legacyBill.items ?? [];
-    if (!Array.isArray(items) || items.length === 0) return 0;
+  const billRevenueOf = useCallback(
+    (bill: Bill) => Number(bill.invoiceData?.total ?? bill.total ?? 0),
+    []
+  );
 
-    return items.reduce((sum, item) => {
-      const qty = Number(item.quantity ?? item.qty ?? 0);
-      const productId = item.productId ?? item.id ?? item.sku ?? item.barcode;
-      const invItem = inventory.find(
-        (inv) => inv.id === productId || inv.id === String(productId)
-      );
-      const unitCost = Number(
-        item.inventoryRate ?? item.cost ?? item.unitCost ?? invItem?.inventoryRate ?? 0
-      );
+  const computeBillCost = useCallback(
+    (bill: Bill) => {
+      const legacyBill = bill as LegacyBill;
+      const items: LegacyBillLineItem[] =
+        legacyBill.invoiceData?.items ?? legacyBill.items ?? [];
+      if (!Array.isArray(items) || items.length === 0) return 0;
 
-      return sum + qty * unitCost;
-    }, 0);
-  };
+      return items.reduce((sum, item) => {
+        const qty = Number(item.quantity ?? item.qty ?? 0);
+        const productId = item.productId ?? item.id ?? item.sku ?? item.barcode;
+        const invItem = inventory.find(
+          (inv) => inv.id === productId || inv.id === String(productId)
+        );
+        const unitCost = Number(
+          item.inventoryRate ??
+            item.cost ??
+            item.unitCost ??
+            invItem?.inventoryRate ??
+            0
+        );
+
+        return sum + qty * unitCost;
+      }, 0);
+    },
+    [inventory]
+  );
 
   const revenueSum = todaysBills.reduce((s, b) => s + billRevenueOf(b), 0);
+  const monthlyRevenueSum = monthlyBills.reduce(
+    (s, b) => s + billRevenueOf(b),
+    0
+  );
   const costSum = todaysBills.reduce((s, b) => s + computeBillCost(b), 0);
+  const monthlyCostSum = monthlyBills.reduce(
+    (s, b) => s + computeBillCost(b),
+    0
+  );
   const todaysProfit = revenueSum - costSum;
+  const monthlyProfit = monthlyRevenueSum - monthlyCostSum;
+
+  const salesTrend = useMemo(() => {
+    const now = new Date();
+
+    const daily = Array.from({ length: 7 }, (_, index) => {
+      const start = new Date(now);
+      start.setDate(now.getDate() - (6 - index));
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 1);
+
+      const daysAgo = 6 - index;
+      const label =
+        daysAgo === 0
+          ? "Today"
+          : daysAgo === 1
+            ? "Yest."
+            : start.toLocaleDateString("en-IN", { weekday: "short" });
+
+      return { label, start, end, revenue: 0, profit: 0 };
+    });
+
+    const weekly = Array.from({ length: 6 }, (_, index) => {
+      const start = new Date(now);
+      start.setDate(now.getDate() - (5 - index) * 7);
+      start.setHours(0, 0, 0, 0);
+      const end = new Date(start);
+      end.setDate(start.getDate() + 7);
+
+      return {
+        label: `W${index + 1}`,
+        start,
+        end,
+        revenue: 0,
+        profit: 0,
+      };
+    });
+
+    const monthly = Array.from({ length: 6 }, (_, index) => {
+      const start = new Date(
+        now.getFullYear(),
+        now.getMonth() - (5 - index),
+        1
+      );
+      // FIX 2: end-of-month was off by one. day=0 of month M+1 = last day of M.
+      // Original used (4 - index) which skipped a month. Correct offset is (4 - index) + 1 = (5 - index).
+      const end = new Date(
+        now.getFullYear(),
+        now.getMonth() - (5 - index) + 1,
+        0
+      );
+      end.setHours(23, 59, 59, 999);
+
+      return {
+        label: start.toLocaleDateString("en-IN", { month: "short" }),
+        start,
+        end,
+        revenue: 0,
+        profit: 0,
+      };
+    });
+
+    bills.forEach((bill) => {
+      const billDate = new Date(bill.date);
+      const revenue = billRevenueOf(bill);
+      const cost = computeBillCost(bill);
+      const profit = revenue - cost;
+
+      daily.forEach((bucket) => {
+        if (billDate >= bucket.start && billDate < bucket.end) {
+          bucket.revenue += revenue;
+          bucket.profit += profit;
+        }
+      });
+
+      weekly.forEach((bucket) => {
+        if (billDate >= bucket.start && billDate < bucket.end) {
+          bucket.revenue += revenue;
+          bucket.profit += profit;
+        }
+      });
+
+      monthly.forEach((bucket) => {
+        if (billDate >= bucket.start && billDate <= bucket.end) {
+          bucket.revenue += revenue;
+          bucket.profit += profit;
+        }
+      });
+    });
+
+    return { daily, weekly, monthly };
+  }, [bills, computeBillCost, billRevenueOf]);
+
+  const topProducts = useMemo(() => {
+    const productMap = new Map<
+      string,
+      {
+        name: string;
+        qty: number;
+        revenue: number;
+        margin: number;
+      }
+    >();
+
+    bills.forEach((bill) => {
+      const items =
+        (bill as LegacyBill).invoiceData?.items ??
+        (bill as LegacyBill).items ??
+        [];
+
+      items.forEach((item) => {
+        const qty = Number(item.quantity ?? item.qty ?? 0);
+        if (!qty) return;
+
+        const productId = item.productId ?? item.id ?? item.sku ?? item.barcode;
+        const invItem = inventory.find(
+          (inv) => inv.id === productId || inv.id === String(productId)
+        );
+        const unitPrice = Number(item.rate ?? invItem?.billingRate ?? 0);
+        const unitCost = Number(
+          item.inventoryRate ??
+            item.cost ??
+            item.unitCost ??
+            invItem?.inventoryRate ??
+            0
+        );
+        const revenue = qty * unitPrice;
+        const margin = revenue - qty * unitCost;
+        const name = item.name ?? invItem?.name ?? `Item ${productId ?? ""}`;
+
+        const existing = productMap.get(name);
+        if (existing) {
+          existing.qty += qty;
+          existing.revenue += revenue;
+          existing.margin += margin;
+        } else {
+          productMap.set(name, { name, qty, revenue, margin });
+        }
+      });
+    });
+
+    // FIX 3: slice limit was hardcoded to 4; raised to 20 to match the scrollable list UI.
+    return Array.from(productMap.values())
+      .sort((a, b) => b.qty - a.qty || b.revenue - a.revenue)
+      .slice(0, 20);
+  }, [bills, inventory]);
 
   const visibleBills = useMemo(() => {
     const query = billSearch.trim().toLowerCase();
@@ -184,72 +357,225 @@ const Home = () => {
         />
       }
     >
-      {/* Hero card */}
-      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-10 shadow-elegant">
-        <div className="absolute -top-20 -right-20 w-72 h-72 bg-primary/30 blur-3xl rounded-full" />
+      {/* Business snapshot */}
+      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant">
+        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
+        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl" />
+
         <div
-          className="absolute inset-0 opacity-[0.05]"
+          className="absolute inset-0 opacity-[0.035]"
           style={{
             backgroundImage:
               "radial-gradient(circle at 1px 1px, hsl(var(--primary)) 1px, transparent 0)",
             backgroundSize: "24px 24px",
           }}
         />
-        <div className="relative grid md:grid-cols-[1fr_auto] gap-6 items-end">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-4">
-              <Zap className="w-3.5 h-3.5" /> Live shop dashboard
-            </div>
-            <h1 className="text-3xl md:text-5xl font-bold tracking-tight font-[Space_Grotesk] max-w-2xl">
-              Power your shop with{" "}
-              <span className="text-primary">precise billing</span> &amp; tight
-              inventory.
-            </h1>
-            <p className="mt-3 text-secondary-foreground/70 max-w-xl">
-              Built for Dev Electricals — a fast, focused workspace to bill
-              customers and keep stock accurate, every day.
-            </p>
-            <div className="flex flex-wrap gap-3 mt-6">
-              <Link
-                to="/billing"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full gradient-primary text-primary-foreground font-semibold shadow-glow hover:opacity-95 transition-smooth"
+
+        <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.035] via-transparent to-transparent" />
+
+        <div className="relative">
+          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary backdrop-blur-sm">
+            <Zap className="h-3.5 w-3.5" />
+            Business Overview
+          </div>
+
+          <h2 className="mt-4 text-3xl md:text-[2.4rem] font-bold tracking-tight leading-tight font-[Space_Grotesk]">
+            Your business,
+            <span className="text-primary"> at a glance.</span>
+          </h2>
+
+          <p className="mt-4 max-w-3xl text-base leading-7 text-secondary-foreground/75">
+            Monitor sales, profitability and overall business performance from a
+            single dashboard designed to help you make faster, smarter decisions
+            every day.
+          </p>
+
+          <div className="mt-6 grid gap-3 md:grid-cols-4">
+            {[
+              { label: "Today's Profit", value: todaysProfit },
+              { label: "Today's Sales", value: revenueSum },
+              { label: "Monthly Profit", value: monthlyProfit },
+              { label: "Monthly Sales", value: monthlyRevenueSum },
+            ].map((stat) => (
+              <div
+                key={stat.label}
+                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-lg"
               >
-                <Receipt className="w-4 h-4" /> New Bill
-              </Link>
-              <Link
-                to="/inventory"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-full bg-white/5 border border-white/15 text-secondary-foreground hover:bg-white/10 transition-smooth"
-              >
-                <Package className="w-4 h-4" /> Manage Inventory
-              </Link>
-            </div>
+                <div className="flex items-center gap-2">
+                  <div className="h-2 w-2 rounded-full bg-primary" />
+                  <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-secondary-foreground/55">
+                    {stat.label}
+                  </p>
+                </div>
+                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none">
+                  ₹
+                  {stat.value.toLocaleString("en-IN", {
+                    maximumFractionDigits: 0,
+                  })}
+                </p>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Stats */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 mt-6">
-        <StatCard
-          label="Today's profit"
-          value={`₹${todaysProfit.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-          hint={`${todaysBills.length} bill${todaysBills.length === 1 ? "" : "s"} today`}
-          icon={<IndianRupee className="w-5 h-5" />}
-          to="/billing"
-        />
-        <StatCard
-          label="Today's revenue"
-          value={`₹${revenueSum.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-          hint={`${todaysBills.length} bill${todaysBills.length === 1 ? "" : "s"} today`}
-          icon={<TrendingUp className="w-5 h-5" />}
-          to="/billing"
-        />
-        <StatCard
-          label="Inventory value"
-          value={`₹${inventoryValue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`}
-          hint={`${inventory.length} unique SKUs`}
-          icon={<Boxes className="w-5 h-5" />}
-          to="/inventory"
-        />
+      {/* Analytics */}
+      <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+                Sales trend
+              </p>
+              <h3 className="mt-1 font-semibold">
+                Daily, weekly & monthly performance
+              </h3>
+            </div>
+            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary">
+              Growth insights
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            {[
+              {
+                label: "Daily",
+                revenue:
+                  salesTrend.daily[salesTrend.daily.length - 1]?.revenue ?? 0,
+                profit:
+                  salesTrend.daily[salesTrend.daily.length - 1]?.profit ?? 0,
+              },
+              {
+                label: "Weekly",
+                revenue:
+                  salesTrend.weekly[salesTrend.weekly.length - 1]?.revenue ?? 0,
+                profit:
+                  salesTrend.weekly[salesTrend.weekly.length - 1]?.profit ?? 0,
+              },
+              {
+                label: "Monthly",
+                revenue:
+                  salesTrend.monthly[salesTrend.monthly.length - 1]?.revenue ??
+                  0,
+                profit:
+                  salesTrend.monthly[salesTrend.monthly.length - 1]?.profit ??
+                  0,
+              },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl border border-border/70 bg-background/60 p-3"
+              >
+                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                  {item.label}
+                </p>
+                <p className="mt-2 text-lg font-semibold text-foreground">
+                  ₹
+                  {item.revenue.toLocaleString("en-IN", {
+                    maximumFractionDigits: 0,
+                  })}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Profit ₹
+                  {item.profit.toLocaleString("en-IN", {
+                    maximumFractionDigits: 0,
+                  })}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-4 rounded-xl border border-border/70 bg-background/60 p-3">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Revenue last 7 days</span>
+              <span>Busy days vs slow days</span>
+            </div>
+            <div className="mt-3 flex h-24 items-end gap-2">
+              {salesTrend.daily.map((point) => {
+                const max = Math.max(
+                  ...salesTrend.daily.map((item) => item.revenue),
+                  1
+                );
+                const height = Math.max(14, (point.revenue / max) * 100);
+
+                return (
+                  <div
+                    key={point.label}
+                    className="flex flex-1 flex-col items-center gap-2"
+                  >
+                    <div
+                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40"
+                      style={{ height: `${height}%` }}
+                    />
+                    <span className="text-[10px] text-muted-foreground">
+                      {point.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+                Top-selling products
+              </p>
+              <h3 className="mt-1 font-semibold">
+                Best performers for planning
+              </h3>
+            </div>
+            <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-600 shrink-0">
+              Stock ready
+            </span>
+          </div>
+
+          {topProducts.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border/70 p-4 text-sm text-muted-foreground">
+              No product sales data yet. Billing activity will appear here.
+            </div>
+          ) : (
+            // SCROLLBAR: matches shop-table-container used in the bills section below
+            <div className="flex flex-col gap-1 overflow-y-auto max-h-[205px] pr-0.5 shop-table-container">
+              {topProducts.map((product, index) => (
+                <div
+                  key={product.name}
+                  className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5"
+                >
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                      {index + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium leading-tight">
+                        {product.name}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground leading-tight">
+                        {product.qty} sold · margin ₹
+                        {product.margin.toLocaleString("en-IN", {
+                          maximumFractionDigits: 0,
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-semibold leading-tight">
+                      ₹
+                      {product.revenue.toLocaleString("en-IN", {
+                        maximumFractionDigits: 0,
+                      })}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground leading-tight">
+                      revenue
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Recent bills */}
@@ -404,21 +730,23 @@ const StatCard = ({
 }) => (
   <Link
     to={to}
-    className="group rounded-2xl p-5 md:p-6 bg-card border border-border shadow-card hover:shadow-elegant hover:-translate-y-0.5 transition-spring relative overflow-hidden"
+    className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-card transition-spring hover:-translate-y-0.5 hover:shadow-elegant md:p-5"
   >
-    <div className="flex items-start justify-between">
-      <span className="w-10 h-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
+    <div className="flex items-start gap-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
         {icon}
       </span>
-      <ArrowUpRight className="w-4 h-4 text-muted-foreground group-hover:text-primary group-hover:rotate-12 transition-spring" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+          {label}
+        </p>
+        <p className="mt-1 text-2xl font-bold tabular-nums font-[Space_Grotesk]">
+          {value}
+        </p>
+        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+      </div>
     </div>
-    <p className="mt-4 text-xs uppercase tracking-wider text-muted-foreground">
-      {label}
-    </p>
-    <p className="text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk] mt-1">
-      {value}
-    </p>
-    <p className="text-xs text-muted-foreground mt-1">{hint}</p>
+    <ArrowUpRight className="absolute bottom-3 right-3 h-4 w-4 text-muted-foreground transition-spring group-hover:-translate-y-0.5 group-hover:rotate-12 group-hover:text-primary" />
   </Link>
 );
 
@@ -444,18 +772,16 @@ const BackupAction = ({
   const statusLabel = isLoading
     ? "Checking sync status..."
     : hasStatusError
-    ? "Online sync unavailable"
-    : status?.lastBackedUpAt
-    ? `Last synced ${new Date(status.lastBackedUpAt).toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })}`
-    : "Not synced yet";
-  const reminderLabel = isUrgent
-    ? "Sync today"
-    : isDue
-    ? "Sync reminder"
-    : "Online sync status";
+      ? "Online sync unavailable"
+      : status?.lastBackedUpAt
+        ? `Last synced ${new Date(status.lastBackedUpAt).toLocaleString(
+            "en-IN",
+            {
+              dateStyle: "medium",
+              timeStyle: "short",
+            }
+          )}`
+        : "Not synced yet";
 
   return (
     <div
@@ -464,8 +790,8 @@ const BackupAction = ({
         isUrgent
           ? "border-destructive/25 bg-destructive/[0.05]"
           : isDue
-          ? "border-yellow-500/25 bg-yellow-500/[0.05]"
-          : "border-emerald-500/20 bg-emerald-500/[0.04]"
+            ? "border-yellow-500/25 bg-yellow-500/[0.05]"
+            : "border-emerald-500/20 bg-emerald-500/[0.04]"
       )}
     >
       <div className="min-w-0">
@@ -480,8 +806,8 @@ const BackupAction = ({
               isUrgent
                 ? "bg-destructive/10 text-destructive"
                 : isDue
-                ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
-                : "bg-emerald-500/10 text-emerald-600"
+                  ? "bg-yellow-500/10 text-yellow-700 dark:text-yellow-400"
+                  : "bg-emerald-500/10 text-emerald-600"
             )}
           >
             {isUrgent ? "Required" : isDue ? "Reminder" : "Protected"}

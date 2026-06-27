@@ -98,26 +98,29 @@ const Billing = () => {
   const taxableValue = Math.max(0, subtotal - discountAmt);
   const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
 
-  const getLineTaxableAmount = (item: BillItem) =>
+  const getLineInclusiveTotal = (item: BillItem) =>
     item.rate * item.qty * discountMultiplier;
 
+  const getLineTaxableAmount = (item: BillItem) =>
+    getLineInclusiveTotal(item) / (1 + item.gstRate / 100);
+
   const getLineCgstAmount = (item: BillItem) =>
-    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+    (getLineInclusiveTotal(item) - getLineTaxableAmount(item)) / 2;
 
   const getLineSgstAmount = (item: BillItem) =>
-    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+    (getLineInclusiveTotal(item) - getLineTaxableAmount(item)) / 2;
 
   const cgstAmount = items.reduce(
     (sum, item) => sum + getLineCgstAmount(item),
     0
   );
-
   const sgstAmount = items.reduce(
     (sum, item) => sum + getLineSgstAmount(item),
     0
   );
 
-  const total = taxableValue + cgstAmount + sgstAmount;
+  const total = taxableValue;
+
   const billFingerprint = JSON.stringify({
     customer: customer.trim(),
     mobile: mobile.trim(),
@@ -217,6 +220,7 @@ const Billing = () => {
 
     if (!items.length) {
       toast.error("Add items to the bill first.");
+      return;
     }
 
     if (!customer.trim()) {
@@ -231,10 +235,8 @@ const Billing = () => {
       hasError = true;
     }
 
-    if (hasError || !items.length) {
-      if (hasError) {
-        setErrors((prev) => ({ ...prev, ...newErrors }));
-      }
+    if (hasError) {
+      setErrors((prev) => ({ ...prev, ...newErrors }));
       return;
     }
 
@@ -245,7 +247,7 @@ const Billing = () => {
     if (isReprint && lastSavedInvoiceData) {
       invoiceData = lastSavedInvoiceData;
     } else {
-      const invoiceId = `INV-${100000000 + bills.length + 1}`;
+      const invoiceId = `INV-${String(bills.length + 1).padStart(5, "0")}-${Date.now().toString(36).toUpperCase()}`;
       const invoiceDate = new Date().toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",
@@ -267,7 +269,7 @@ const Billing = () => {
         address: address.trim(),
         paymentMode,
         items,
-        subtotal,
+        subtotal: taxableValue,
         discountPct,
         discountAmount: discountAmt,
         taxableValue,
@@ -326,15 +328,17 @@ const Billing = () => {
 
       document.body.appendChild(printFrame);
       pendingPrintUrl = null;
-      window.setTimeout(() => {
-        printFrame.remove();
-        URL.revokeObjectURL(url);
-      }, 60000);
+
+      window.setTimeout(
+        () => {
+          printFrame.remove();
+          URL.revokeObjectURL(url);
+        },
+        5 * 60 * 1000
+      );
 
       toast.success(
-        isReprint
-          ? "Print dialog opened."
-          : "Bill saved. Print dialog opened."
+        isReprint ? "Print dialog opened." : "Bill saved. Print dialog opened."
       );
     } catch (error) {
       if (pendingPrintUrl) {
@@ -381,9 +385,7 @@ const Billing = () => {
               <Input
                 value={customer}
                 onChange={(e) => {
-                  setBillingDraft({
-                    customer: e.target.value,
-                  });
+                  setBillingDraft({ customer: e.target.value });
                   if (errors.customer) {
                     setErrors((prev) => ({ ...prev, customer: false }));
                   }
@@ -400,9 +402,7 @@ const Billing = () => {
                   const value = e.target.value;
 
                   if (mobileInputRegex.test(value) || value === "") {
-                    setBillingDraft({
-                      mobile: value,
-                    });
+                    setBillingDraft({ mobile: value });
                     if (errors.mobile) {
                       setErrors((prev) => ({ ...prev, mobile: false }));
                     }
@@ -429,11 +429,7 @@ const Billing = () => {
                 <Field label="Email" icon={<Mail className="w-4 h-4" />}>
                   <Input
                     value={email}
-                    onChange={(e) =>
-                      setBillingDraft({
-                        email: e.target.value,
-                      })
-                    }
+                    onChange={(e) => setBillingDraft({ email: e.target.value })}
                     placeholder="Optional email"
                     type="email"
                   />
@@ -443,9 +439,7 @@ const Billing = () => {
                   <Input
                     value={address}
                     onChange={(e) =>
-                      setBillingDraft({
-                        address: e.target.value,
-                      })
+                      setBillingDraft({ address: e.target.value })
                     }
                     placeholder="Optional address"
                   />
@@ -510,7 +504,10 @@ const Billing = () => {
                               });
                               setShowDropdown(false);
                               if (errors.product) {
-                                setErrors((prev) => ({ ...prev, product: false }));
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  product: false,
+                                }));
                               }
                             }}
                             className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
@@ -555,9 +552,7 @@ const Billing = () => {
                     const value = e.target.value;
 
                     if (/^\d*$/.test(value)) {
-                      setBillingDraft({
-                        qty: value,
-                      });
+                      setBillingDraft({ qty: value });
                       if (errors.qty) {
                         setErrors((prev) => ({ ...prev, qty: false }));
                       }
@@ -622,9 +617,7 @@ const Billing = () => {
                 const item = row;
                 const lineCgst = item ? getLineCgstAmount(item) : 0;
                 const lineSgst = item ? getLineSgstAmount(item) : 0;
-                const lineTotal = item
-                  ? getLineTaxableAmount(item) + lineCgst + lineSgst
-                  : 0;
+                const lineTotal = item ? getLineInclusiveTotal(item) : 0;
 
                 return (
                   <tr
@@ -681,11 +674,7 @@ const Billing = () => {
 
           <Input
             value={discount}
-            onChange={(e) =>
-              setBillingDraft({
-                discount: e.target.value,
-              })
-            }
+            onChange={(e) => setBillingDraft({ discount: e.target.value })}
             placeholder="0"
             inputMode="numeric"
             className="w-20 h-9 text-sm"
@@ -703,11 +692,7 @@ const Billing = () => {
 
           <Select
             value={paymentMode}
-            onValueChange={(value) =>
-              setBillingDraft({
-                paymentMode: value,
-              })
-            }
+            onValueChange={(value) => setBillingDraft({ paymentMode: value })}
           >
             <SelectTrigger className="w-28 h-9 text-sm">
               <SelectValue placeholder="UPI" />
@@ -759,7 +744,6 @@ const Billing = () => {
   );
 };
 
-/** Same banner layout/colors as the original match hint; wrapped under a Field label. */
 const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
   const low = item.quantity <= item.restockQuantity;
 

@@ -8,9 +8,23 @@
   "type": "module",
   "main": "electron/main.cjs",
   "build": {
+    "directories": {
+      "output": "release"
+    },
     "artifactName": "${productName} v${version}.${ext}",
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "server/**/*",
+      "src/assets/logo.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "server/**/*"
+    ],
     "win": {
-      "icon": "./public/assets/logoXl.ico"
+      "icon": "./public/assets/logoXl.ico",
+      "target": "nsis"
     }
   },
   "scripts": {
@@ -22,6 +36,7 @@
     "start": "node server/index.mjs --serve-static",
     "build:web": "vite build",
     "build": "npm run build:web",
+    "build:electron": "npm run build:web && cd node_modules/better-sqlite3 && npx prebuild-install --runtime electron --target 42.4.1 && cd ../.. && electron-builder && npm rebuild better-sqlite3",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
@@ -92,6 +107,7 @@
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
     "electron": "^42.4.1",
+    "electron-builder": "^26.15.3",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
