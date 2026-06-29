@@ -12,15 +12,14 @@
       "output": "release"
     },
     "artifactName": "${productName} v${version}.${ext}",
-    "files": [
-      "dist/**/*",
-      "electron/**/*",
-      "server/**/*",
-      "src/assets/logo.png",
-      "package.json"
-    ],
+    "npmRebuild": true,
+    "buildDependenciesFromSource": true,
     "asarUnpack": [
-      "server/**/*"
+      "server/**",
+      "node_modules/better-sqlite3/**",
+      "node_modules/bindings/**",
+      "node_modules/file-uri-to-path/**",
+      "node_modules/prebuild-install/**"
     ],
     "win": {
       "icon": "./public/assets/logoXl.ico",
@@ -28,7 +27,7 @@
     }
   },
   "scripts": {
-    "postinstall": "cd node_modules/better-sqlite3 && npx prebuild-install --runtime node || true",
+    "postinstall": "node -e \"const v = require('./node_modules/electron/package.json').version; require('child_process').execSync('npx node-gyp rebuild --directory node_modules/better-sqlite3 --target=' + v + ' --arch=x64 --dist-url=https://electronjs.org/headers --runtime=electron', {stdio: 'inherit'})\"",
     "dev": "electron .",
     "dev:web": "vite --port 3000",
     "dev:electron": "electron .",
@@ -36,7 +35,7 @@
     "start": "node server/index.mjs --serve-static",
     "build:web": "vite build",
     "build": "npm run build:web",
-    "build:electron": "npm run build:web && cd node_modules/better-sqlite3 && npx prebuild-install --runtime electron --target 42.4.1 && cd ../.. && electron-builder && npm rebuild better-sqlite3",
+    "build:electron": "npm run build:web && electron-builder",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
@@ -74,6 +73,7 @@
     "@react-pdf/renderer": "^4.5.1",
     "@tanstack/react-query": "^5.83.0",
     "better-sqlite3": "^12.11.1",
+    "buffer": "^6.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -97,6 +97,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.4",
     "@eslint/js": "^9.32.0",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.0",

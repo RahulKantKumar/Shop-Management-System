@@ -30,6 +30,10 @@ const Inventory = () => {
   const { data: inventoryData = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
+    staleTime: 0,
+    retry: 5,
+    retryDelay: 1000,
+    refetchOnWindowFocus: true,
   });
   const inventory = useMemo(() => inventoryData, [inventoryData]);
   const inventoryDraft = useStore((state) => state.inventoryDraft);
@@ -142,8 +146,10 @@ const Inventory = () => {
       if (!productName.trim()) return toast.error("Product name is required.");
       if (!productId.trim()) return toast.error("Product ID is required.");
       if (!quantity.trim()) return toast.error("Quantity is required.");
-      if (!restockQuantity.trim()) return toast.error("Restock quantity is required.");
-      if (!inventoryRate.trim()) return toast.error("Inventory rate is required.");
+      if (!restockQuantity.trim())
+        return toast.error("Restock quantity is required.");
+      if (!inventoryRate.trim())
+        return toast.error("Inventory rate is required.");
       if (!billingRate.trim()) return toast.error("Billing rate is required.");
       if (!gstRate.trim()) return toast.error("GST rate is required.");
       return;
@@ -171,7 +177,7 @@ const Inventory = () => {
       newErrors.billingRate = true;
       hasError = true;
     }
-    if (!Number.isFinite(br) || br <= 0) {
+    if (!Number.isFinite(br) || br < ir) {
       newErrors.billingRate = true;
       hasError = true;
     }
@@ -194,8 +200,10 @@ const Inventory = () => {
       if (!Number.isFinite(br) || br <= 0) {
         return toast.error("Enter a valid selling price.");
       }
-      if (!Number.isFinite(br) || br < ir) {
-        return toast.error("Selling price must be equal to or greater than inventory rate.");
+      if (br < ir) {
+        return toast.error(
+          "Selling price must be equal to or greater than inventory rate."
+        );
       }
       if (!Number.isFinite(gst) || gst < 0 || gst > 100) {
         return toast.error("Enter a valid GST rate between 0 and 100.");
@@ -248,11 +256,11 @@ const Inventory = () => {
           className="h-10 rounded-full px-4 border-border bg-white/10 text-foreground hover:bg-primary/20 hover:text-foreground"
         >
           {showStats ? (
-            <EyeOff className="w-4 h-4" />
+            <EyeOff className="w-4 h-4 mr-2" />
           ) : (
-            <Eye className="w-4 h-4" />
+            <Eye className="w-4 h-4 mr-2" />
           )}
-          {showStats ? "Stats" : "Stats"}
+          {showStats ? "Hide Stats" : "Show Stats"}
         </Button>
       }
     >
@@ -284,9 +292,9 @@ const Inventory = () => {
         </section>
       )}
 
-      {/* Add form */}
+      {/* Add / Edit form */}
       <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface pb-6 md:pb-6">
-        <div className="flex items-center gap-2 ">
+        <div className="flex items-center gap-2 mb-3">
           <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
           </span>
@@ -300,9 +308,7 @@ const Inventory = () => {
               required
               value={productName}
               onChange={(e) => {
-                setInventoryDraft({
-                  productName: e.target.value,
-                });
+                setInventoryDraft({ productName: e.target.value });
                 if (errors.productName) {
                   setErrors((prev) => ({ ...prev, productName: false }));
                 }
@@ -316,9 +322,7 @@ const Inventory = () => {
               required
               value={productId}
               onChange={(e) => {
-                setInventoryDraft({
-                  productId: e.target.value,
-                });
+                setInventoryDraft({ productId: e.target.value });
                 if (errors.productId) {
                   setErrors((prev) => ({ ...prev, productId: false }));
                 }
@@ -333,11 +337,8 @@ const Inventory = () => {
               value={quantity}
               onChange={(e) => {
                 const value = e.target.value;
-
                 if (integerInputRegex.test(value)) {
-                  setInventoryDraft({
-                    quantity: value,
-                  });
+                  setInventoryDraft({ quantity: value });
                   if (errors.quantity) {
                     setErrors((prev) => ({ ...prev, quantity: false }));
                   }
@@ -354,11 +355,8 @@ const Inventory = () => {
               value={restockQuantity}
               onChange={(e) => {
                 const value = e.target.value;
-
                 if (integerInputRegex.test(value)) {
-                  setInventoryDraft({
-                    restockQuantity: value,
-                  });
+                  setInventoryDraft({ restockQuantity: value });
                   if (errors.restockQuantity) {
                     setErrors((prev) => ({ ...prev, restockQuantity: false }));
                   }
@@ -375,11 +373,8 @@ const Inventory = () => {
               value={inventoryRate}
               onChange={(e) => {
                 const value = e.target.value;
-
                 if (decimalInputRegex.test(value)) {
-                  setInventoryDraft({
-                    inventoryRate: value,
-                  });
+                  setInventoryDraft({ inventoryRate: value });
                   if (errors.inventoryRate) {
                     setErrors((prev) => ({ ...prev, inventoryRate: false }));
                   }
@@ -396,11 +391,8 @@ const Inventory = () => {
               value={billingRate}
               onChange={(e) => {
                 const value = e.target.value;
-
                 if (decimalInputRegex.test(value)) {
-                  setInventoryDraft({
-                    billingRate: value,
-                  });
+                  setInventoryDraft({ billingRate: value });
                   if (errors.billingRate) {
                     setErrors((prev) => ({ ...prev, billingRate: false }));
                   }
@@ -417,14 +409,13 @@ const Inventory = () => {
               value={gstRate}
               onChange={(e) => {
                 const value = e.target.value;
-
                 if (decimalInputRegex.test(value)) {
                   const parsed = Number(value);
-
-                  if (value === "" || (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100)) {
-                    setInventoryDraft({
-                      gstRate: value,
-                    });
+                  if (
+                    value === "" ||
+                    (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100)
+                  ) {
+                    setInventoryDraft({ gstRate: value });
                     if (errors.gstRate) {
                       setErrors((prev) => ({ ...prev, gstRate: false }));
                     }
@@ -475,18 +466,15 @@ const Inventory = () => {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
-              onChange={(e) =>
-                setInventoryDraft({
-                  search: e.target.value,
-                })
-              }
+              onChange={(e) => setInventoryDraft({ search: e.target.value })}
               placeholder="Search id or product…"
               className="pl-9 h-8"
             />
           </div>
         </div>
+
         <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[48vh] overflow-y-auto">
-          <table className="w-full text-xs leading-none whitespace-nowrap">
+          <table className="w-full text-xs leading-none table-fixed">
             <thead>
               <tr className="bg-primary text-primary-foreground">
                 <th className="text-left font-semibold px-4 py-1.5 w-28">ID</th>
@@ -530,12 +518,14 @@ const Inventory = () => {
                       editingId === i.id && "bg-primary/10"
                     )}
                   >
-                    <td className="px-4 py-1.5">
-                      <span className="font-mono px-2 py-0.5 rounded-md bg-secondary/10 text-foreground/80">
+                    <td className="px-4 py-1.5 max-w-0">
+                      <span className="font-mono px-2 rounded-md text-foreground/80 block truncate">
                         {i.id}
                       </span>
                     </td>
-                    <td className="px-4 py-1.5 font-medium">{i.name}</td>
+                    <td className="px-4 py-1.5 font-medium max-w-0">
+                      <span className="block truncate">{i.name}</span>
+                    </td>
                     <td className="px-4 py-1.5 text-right tabular-nums text-muted-foreground">
                       {i.inventoryRate.toFixed(2)}
                     </td>

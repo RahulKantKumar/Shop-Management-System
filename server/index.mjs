@@ -24,19 +24,7 @@ mkdirSync(path.dirname(sqlitePath), { recursive: true });
 console.log("SQLite Database:", sqlitePath);
 console.log("SQLite Database:", process.env.SQLITE_PATH || sqlitePath);
 
-const nativeBindingPath = path.join(
-  rootDirectory,
-  "node_modules",
-  "better-sqlite3",
-  "build",
-  "Release",
-  "better_sqlite3.node"
-);
-const dbOptions =
-  process.versions.electron && existsSync(nativeBindingPath)
-    ? { nativeBinding: nativeBindingPath }
-    : undefined;
-const db = new Database(sqlitePath, dbOptions);
+const db = new Database(sqlitePath);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
 

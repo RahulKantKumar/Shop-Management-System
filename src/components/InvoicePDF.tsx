@@ -9,6 +9,8 @@ import {
 } from "@react-pdf/renderer";
 import type { BillItem } from "@/store/useStore";
 import logo from "@/assets/logo_dark.png";
+import notoRegular from "@/assets/fonts/NotoSans-Regular.ttf";
+import notoBold from "@/assets/fonts/NotoSans-Bold.ttf";
 
 const MAX_ROWS = 15;
 const CURRENCY_SYMBOL = "\u20B9";
@@ -17,11 +19,11 @@ Font.register({
   family: "NotoSans",
   fonts: [
     {
-      src: "/fonts/NotoSans-Regular.ttf",
+      src: notoRegular,
       fontWeight: "normal",
     },
     {
-      src: "/fonts/NotoSans-Bold.ttf",
+      src: notoBold,
       fontWeight: "bold",
     },
   ],
@@ -450,7 +452,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
               </Text>
               <View>
                 <Text style={styles.companyDetailText}>
-                  <Text style={styles.boldText}>GSTIN:</Text> XXXXXXXX
+                  <Text style={styles.boldText}>GSTIN:</Text> 10AANHD7181E1ZJ
                 </Text>
                 <Text style={styles.companyDetailText}>
                   <Text style={styles.boldText}>Phone:</Text> +91 9770285441

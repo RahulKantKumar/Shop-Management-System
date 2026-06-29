@@ -16,11 +16,26 @@ export async function getInventory() {
 }
 
 export async function addInventoryItem(item: InventoryItem) {
-  await apiRequest("/inventory", {
-    method: "POST",
-    body: JSON.stringify(item),
-  });
-  await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
+  // Optimistically add to cache immediately before API call
+  queryClient.setQueryData(inventoryQueryKey, (old: InventoryItem[] = []) => [
+    ...old,
+    item,
+  ]);
+
+  try {
+    await apiRequest("/inventory", {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+    // Refetch to sync real server state, but with retries
+    await queryClient.invalidateQueries({ queryKey: inventoryQueryKey });
+  } catch (error) {
+    // Rollback optimistic update if POST itself failed
+    queryClient.setQueryData(inventoryQueryKey, (old: InventoryItem[] = []) =>
+      old.filter((i) => i.id !== item.id)
+    );
+    throw error;
+  }
 }
 
 export async function updateInventoryItem(

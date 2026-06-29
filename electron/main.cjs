@@ -5,7 +5,6 @@ const fs = require("fs");
 const path = require("path");
 const http = require("http");
 const { pathToFileURL } = require("url");
-const { spawn } = require("child_process");
 
 const isDev = !app.isPackaged;
 const VITE_PORT = 3000;
@@ -21,14 +20,14 @@ function writeStartupLog(message) {
   try {
     const logPath = path.join(app.getPath("userData"), "startup.log");
     fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${message}\n`);
-  } catch (_) { }
+  } catch (_) {}
 }
 
 // ─────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────
 
-function waitForUrl(url, { intervalMs = 300, timeoutMs = 30_000 } = {}) {
+function waitForUrl(url, { intervalMs = 300, timeoutMs = 60_000 } = {}) {
   return new Promise((resolve, reject) => {
     const deadline = Date.now() + timeoutMs;
 
@@ -36,7 +35,20 @@ function waitForUrl(url, { intervalMs = 300, timeoutMs = 30_000 } = {}) {
       http
         .get(url, (res) => {
           res.resume();
-          resolve();
+          // FIX 1: previously resolved on any HTTP response including 5xx/4xx.
+          // A crashing server returning an error page would be treated as
+          // "ready". Only resolve on 2xx so the health check is meaningful.
+          if (res.statusCode >= 200 && res.statusCode < 300) {
+            resolve();
+          } else if (Date.now() > deadline) {
+            reject(
+              new Error(
+                `Timed out waiting for ${url} (last status: ${res.statusCode})`
+              )
+            );
+          } else {
+            setTimeout(attempt, intervalMs);
+          }
         })
         .on("error", () => {
           if (Date.now() > deadline) {
@@ -52,49 +64,10 @@ function waitForUrl(url, { intervalMs = 300, timeoutMs = 30_000 } = {}) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Child Processes
+// Shutdown
 // ─────────────────────────────────────────────────────────────
 
-const children = [];
 let shuttingDown = false;
-
-function spawnChild(bin, args, opts = {}) {
-  const child = spawn(bin, args, {
-    stdio: ["ignore", "pipe", "pipe"],
-    ...opts,
-  });
-
-  children.push(child);
-
-  let errorOutput = "";
-  if (child.stderr) {
-    child.stderr.on("data", (data) => {
-      errorOutput += data.toString();
-      console.error(`[Child stderr] ${data}`);
-    });
-  }
-  if (child.stdout) {
-    child.stdout.on("data", (data) => {
-      console.log(`[Child stdout] ${data}`);
-    });
-  }
-
-  child.on("exit", (code, signal) => {
-    if (!shuttingDown && code !== 0) {
-      console.error(
-        `[Electron] Child process exited unexpectedly (code=${code}, signal=${signal})`
-      );
-      if (app.isPackaged) {
-        dialog.showErrorBox(
-          "Background Server Crashed",
-          `The background API server exited unexpectedly.\nCode: ${code}\nSignal: ${signal}\n\nError Output:\n${errorOutput.slice(-1000)}`
-        );
-      }
-    }
-  });
-
-  return child;
-}
 
 function shutdownAll() {
   if (shuttingDown) return;
@@ -103,19 +76,13 @@ function shutdownAll() {
   if (apiServer) {
     try {
       apiServer.close();
-    } catch (_) { }
+    } catch (_) {}
   }
 
   if (apiDb) {
     try {
       apiDb.close();
-    } catch (_) { }
-  }
-
-  for (const child of children) {
-    try {
-      child.kill();
-    } catch (_) { }
+    } catch (_) {}
   }
 }
 
@@ -149,11 +116,6 @@ function createSplashWindow(projectRoot) {
 async function bootstrap() {
   writeStartupLog("Bootstrap started");
 
-  const nodeBin = app.isPackaged
-    ? process.execPath
-    : process.platform === "win32"
-      ? "node.exe"
-      : "node";
   const projectRoot = path.join(__dirname, "..");
 
   createSplashWindow(projectRoot);
@@ -162,35 +124,35 @@ async function bootstrap() {
 
   const sqlitePath = path.join(app.getPath("userData"), "shop.sqlite");
 
+  // FIX: In dev, the server was previously spawned as a separate node.exe
+  // process. better-sqlite3 is a native module compiled against a specific
+  // Node ABI, but Electron uses its own ABI — so the spawned node.exe would
+  // load a binary built for the wrong runtime and crash.
+  // Solution: import server/index.mjs directly into the Electron process in
+  // both dev and production so better-sqlite3 always runs against Electron's
+  // ABI, which is what it was compiled for via electron-rebuild.
   const serverScript = app.isPackaged
-    ? path.join(process.resourcesPath, "app.asar.unpacked", "server", "index.mjs")
+    ? path.join(
+        process.resourcesPath,
+        "app.asar.unpacked",
+        "server",
+        "index.mjs"
+      )
     : path.join(projectRoot, "server", "index.mjs");
 
-  if (app.isPackaged) {
-    process.env.API_PORT = String(API_PORT);
-    process.env.SQLITE_PATH = sqlitePath;
+  process.env.API_PORT = String(API_PORT);
+  process.env.SQLITE_PATH = sqlitePath;
 
-    writeStartupLog(`Importing packaged API from ${serverScript}`);
-    const apiModule = await import(pathToFileURL(serverScript).href);
-    writeStartupLog("Starting packaged API");
-    const startedApi = await apiModule.startServer({ port: API_PORT });
-    apiServer = startedApi.server;
-    apiDb = startedApi.db;
-    writeStartupLog("Packaged API started");
-  } else {
-    spawnChild(nodeBin, [serverScript], {
-      env: {
-        ...process.env,
-        API_PORT: String(API_PORT),
-        SQLITE_PATH: sqlitePath,
-      },
-      windowsHide: true,
-    });
-  }
-
-  writeStartupLog(`Waiting for API health on ${API_HOST}:${API_PORT}`);
-  await waitForUrl(`http://${API_HOST}:${API_PORT}/api/health`);
-  writeStartupLog("API health check passed");
+  writeStartupLog(`Importing API from ${serverScript}`);
+  const apiModule = await import(pathToFileURL(serverScript).href);
+  writeStartupLog("Starting API");
+  // startServer resolves once server.listen() fires, so the server is already
+  // bound before we proceed — no need for a waitForUrl health poll afterward.
+  // server/index.mjs resolves { port, server, db } so we capture all three.
+  const startedApi = await apiModule.startServer({ port: API_PORT });
+  apiServer = startedApi.server;
+  apiDb = startedApi.db;
+  writeStartupLog("API started");
 
   console.log(`[Electron] API server ready on port ${API_PORT}`);
 
@@ -199,8 +161,9 @@ async function bootstrap() {
   if (isDev) {
     console.log("[Electron] Spawning Vite dev server...");
 
-    spawnChild(
-      nodeBin,
+    const { spawn } = require("child_process");
+    const viteProcess = spawn(
+      process.platform === "win32" ? "node.exe" : "node",
       [
         path.join(projectRoot, "node_modules", "vite", "bin", "vite.js"),
         "--port",
@@ -208,25 +171,29 @@ async function bootstrap() {
         "--strictPort",
       ],
       {
-        env: {
-          ...process.env,
-          ...(app.isPackaged ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
-        },
+        stdio: "inherit",
+        env: { ...process.env },
         windowsHide: true,
       }
     );
 
+    viteProcess.on("exit", (code, signal) => {
+      if (!shuttingDown && code !== 0) {
+        console.error(
+          `[Electron] Vite exited unexpectedly (code=${code}, signal=${signal})`
+        );
+      }
+    });
+
     rendererUrl = `http://127.0.0.1:${VITE_PORT}`;
 
+    // waitForUrl is still needed here — unlike the API server (which resolves
+    // its promise only after listen() fires), Vite is a spawned child process
+    // and we have no callback for when it's ready. Poll until it responds.
     console.log("[Electron] Waiting for Vite...");
-
     await waitForUrl(rendererUrl);
-
     console.log("[Electron] Vite ready!");
   }
-
-  console.log("__dirname =", __dirname);
-  console.log("projectRoot =", projectRoot);
 
   mainWindow = new BrowserWindow({
     width: 1400,
@@ -248,11 +215,15 @@ async function bootstrap() {
     console.error("[Electron] Renderer failed:", code, desc);
   });
 
-  mainWindow.webContents.on("did-finish-load", () => {
-    console.log("[Electron] Renderer finished loading");
-  });
-
+  // FIX 3: did-finish-load was registered twice — once with .on (fires on
+  // every navigation/reload) and once with .once (fires only on first load).
+  // The .on handler just logged, but having two listeners for the same event
+  // is a latent source of confusion and double-firing bugs if logic is ever
+  // added to the persistent handler. Merged into a single .once for the
+  // startup sequence; subsequent load events are handled by did-fail-load above.
   mainWindow.webContents.once("did-finish-load", () => {
+    console.log("[Electron] Renderer finished loading");
+
     if (splashWindow && !splashWindow.isDestroyed()) {
       splashWindow.destroy();
       splashWindow = null;
@@ -273,10 +244,6 @@ async function bootstrap() {
     const indexPath = path.join(projectRoot, "dist", "index.html");
 
     console.log("[Electron] Loading file:", indexPath);
-
-    console.log("[Electron] isDev =", isDev);
-    console.log("[Electron] __dirname =", __dirname);
-    console.log("[Electron] projectRoot =", projectRoot);
     await mainWindow.loadFile(indexPath).catch((err) => {
       console.error("[Electron] Failed to load file:", err);
       writeStartupLog(`Failed to load renderer file: ${err?.message}`);
@@ -320,7 +287,9 @@ app.whenReady().then(() => {
 
   bootstrap().catch((err) => {
     console.error("[Electron] Fatal startup error:", err);
-    writeStartupLog(`Fatal startup error: ${err?.stack || err?.message || String(err)}`);
+    writeStartupLog(
+      `Fatal startup error: ${err?.stack || err?.message || String(err)}`
+    );
     if (app.isPackaged) {
       dialog.showErrorBox(
         "Startup Failed",
@@ -335,8 +304,4 @@ app.whenReady().then(() => {
 app.on("window-all-closed", () => {
   shutdownAll();
   app.quit();
-});
-
-app.on("before-quit", () => {
-  shutdownAll();
 });
