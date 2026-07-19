@@ -213,42 +213,97 @@
   }
 }
 
-/* ── Input focus glow animation ────────────────────────────────────────── */
+/* ══════════════════════════════════════════════════════════════════════
+   Input Design System — Dev Electricals
+   Three-layer glow: inner ring · outer bloom · diffuse halo
+══════════════════════════════════════════════════════════════════════ */
+
 @keyframes input-glow-pulse {
-  0%   { box-shadow: 0 0 0 0   hsl(var(--primary) / 0.55),
-                     0 0 0 3px hsl(var(--primary) / 0.18); }
-  50%  { box-shadow: 0 0 14px 2px hsl(var(--primary) / 0.35),
-                     0 0 0 3px hsl(var(--primary) / 0.22); }
-  100% { box-shadow: 0 0 0 0   hsl(var(--primary) / 0.55),
-                     0 0 0 3px hsl(var(--primary) / 0.18); }
+  0%   {
+    box-shadow:
+      /* 1 — tight inner ring */
+      0 0 0 3px   hsl(var(--primary) / 0.18),
+      /* 2 — mid bloom */
+      0 0 10px 2px hsl(var(--primary) / 0.22),
+      /* 3 — wide diffuse halo */
+      0 0 24px 6px hsl(var(--primary) / 0.08);
+  }
+  50%  {
+    box-shadow:
+      0 0 0 3px   hsl(var(--primary) / 0.26),
+      0 0 18px 4px hsl(var(--primary) / 0.30),
+      0 0 36px 10px hsl(var(--primary) / 0.13);
+  }
+  100% {
+    box-shadow:
+      0 0 0 3px   hsl(var(--primary) / 0.18),
+      0 0 10px 2px hsl(var(--primary) / 0.22),
+      0 0 24px 6px hsl(var(--primary) / 0.08);
+  }
+}
+
+@keyframes input-error-pulse {
+  0%   {
+    box-shadow:
+      0 0 0 3px   hsl(var(--destructive) / 0.18),
+      0 0 12px 2px hsl(var(--destructive) / 0.20),
+      0 0 26px 6px hsl(var(--destructive) / 0.08);
+  }
+  50%  {
+    box-shadow:
+      0 0 0 3px   hsl(var(--destructive) / 0.28),
+      0 0 20px 5px hsl(var(--destructive) / 0.28),
+      0 0 38px 10px hsl(var(--destructive) / 0.12);
+  }
+  100% {
+    box-shadow:
+      0 0 0 3px   hsl(var(--destructive) / 0.18),
+      0 0 12px 2px hsl(var(--destructive) / 0.20),
+      0 0 26px 6px hsl(var(--destructive) / 0.08);
+  }
 }
 
 @layer base {
+  /* ── Resting state: subtle depth ───────────────────────── */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
-    /* smooth border-color + shadow on both focus-in and focus-out */
+    box-shadow: inset 0 1.5px 4px hsl(220 20% 12% / 0.07);
     transition:
-      border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1),
-      box-shadow   0.22s cubic-bezier(0.4, 0, 0.2, 1),
-      background-color 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+      border-color     0.25s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow       0.28s cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+      color            0.20s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible {
+  /* ── Hover: warm border hint before focus ──────────────── */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover:not(:focus-visible):not([disabled]):not([aria-invalid="true"]) {
+    border-color: hsl(var(--primary) / 0.50);
+    box-shadow:
+      inset 0 1.5px 4px hsl(220 20% 12% / 0.07),
+      0 0 0 1px hsl(var(--primary) / 0.12);
+  }
+
+  /* ── Focus: cinematic three-layer glow ─────────────────── */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible:not([aria-invalid="true"]) {
     outline: none;
     border-color: hsl(var(--primary));
-    /* fade-in glow ring immediately on focus */
-    box-shadow:
-      0 0 0 3px hsl(var(--primary) / 0.18),
-      0 0 10px 1px hsl(var(--primary) / 0.25);
-    /* then pulse it gently */
-    animation: input-glow-pulse 2.4s ease-in-out infinite;
+    /* warm golden tint to the field background */
+    background-color: hsl(var(--primary) / 0.035);
+    animation: input-glow-pulse 2.6s ease-in-out infinite;
   }
 
-  /* Error state: override glow with destructive colour */
+  /* ── Error focus: red three-layer pulse ─────────────────── */
   input[aria-invalid="true"]:focus-visible {
+    outline: none;
     border-color: hsl(var(--destructive));
+    background-color: hsl(var(--destructive) / 0.03);
+    animation: input-error-pulse 2.2s ease-in-out infinite;
+  }
+
+  /* ── Error resting: static red border hint ──────────────── */
+  input[aria-invalid="true"]:not(:focus-visible) {
+    border-color: hsl(var(--destructive) / 0.80);
     box-shadow:
-      0 0 0 3px hsl(var(--destructive) / 0.15),
-      0 0 10px 1px hsl(var(--destructive) / 0.20);
-    animation: none;
+      inset 0 1.5px 4px hsl(220 20% 12% / 0.07),
+      0 0 0 1px hsl(var(--destructive) / 0.10);
   }
 }
