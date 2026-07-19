@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -421,8 +421,10 @@ const Home = () => {
 
       {/* Analytics */}
       <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3">
+        <div className="rounded-2xl border border-border/50 glass-panel p-5 shadow-elegant relative overflow-hidden group hover:border-primary/20 transition-smooth">
+          {/* subtle decorative glow for the card */}
+          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-smooth" />
+          <div className="relative z-10 flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Sales trend
@@ -517,8 +519,10 @@ const Home = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="rounded-2xl border border-border/50 glass-panel p-5 shadow-elegant relative overflow-hidden group hover:border-primary/20 transition-smooth">
+          {/* subtle decorative glow for the card */}
+          <div className="absolute bottom-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-smooth" />
+          <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Top-selling products
@@ -579,8 +583,8 @@ const Home = () => {
       </section>
 
       {/* Recent bills */}
-      <section className="mt-6 mb-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
-        <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="mt-6 mb-6 rounded-2xl glass-panel border border-border/50 shadow-elegant overflow-hidden relative group hover:border-primary/20 transition-smooth">
+        <div className="relative z-10 px-5 md:px-6 py-4 border-b border-border/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-background/20 backdrop-blur-sm">
           <div className="flex items-start gap-2">
             <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
               <Receipt className="w-4 h-4" />

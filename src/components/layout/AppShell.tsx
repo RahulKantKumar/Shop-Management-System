@@ -12,7 +12,7 @@ interface AppShellProps {
 
 export const AppShell = ({ title, subtitle, actions, children }: AppShellProps) => {
   return (
-    <div className="h-screen overflow-hidden flex flex-col bg-background">
+    <div className="h-screen overflow-hidden flex flex-col bg-background bg-grain">
       <TopBar />
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
