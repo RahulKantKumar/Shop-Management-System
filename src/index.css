@@ -212,3 +212,43 @@
     scrollbar-width: none;
   }
 }
+
+/* ── Input focus glow animation ────────────────────────────────────────── */
+@keyframes input-glow-pulse {
+  0%   { box-shadow: 0 0 0 0   hsl(var(--primary) / 0.55),
+                     0 0 0 3px hsl(var(--primary) / 0.18); }
+  50%  { box-shadow: 0 0 14px 2px hsl(var(--primary) / 0.35),
+                     0 0 0 3px hsl(var(--primary) / 0.22); }
+  100% { box-shadow: 0 0 0 0   hsl(var(--primary) / 0.55),
+                     0 0 0 3px hsl(var(--primary) / 0.18); }
+}
+
+@layer base {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) {
+    /* smooth border-color + shadow on both focus-in and focus-out */
+    transition:
+      border-color 0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow   0.22s cubic-bezier(0.4, 0, 0.2, 1),
+      background-color 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus-visible {
+    outline: none;
+    border-color: hsl(var(--primary));
+    /* fade-in glow ring immediately on focus */
+    box-shadow:
+      0 0 0 3px hsl(var(--primary) / 0.18),
+      0 0 10px 1px hsl(var(--primary) / 0.25);
+    /* then pulse it gently */
+    animation: input-glow-pulse 2.4s ease-in-out infinite;
+  }
+
+  /* Error state: override glow with destructive colour */
+  input[aria-invalid="true"]:focus-visible {
+    border-color: hsl(var(--destructive));
+    box-shadow:
+      0 0 0 3px hsl(var(--destructive) / 0.15),
+      0 0 10px 1px hsl(var(--destructive) / 0.20);
+    animation: none;
+  }
+}
