@@ -247,7 +247,7 @@ const Billing = () => {
     if (isReprint && lastSavedInvoiceData) {
       invoiceData = lastSavedInvoiceData;
     } else {
-      const invoiceId = `INV-${String(bills.length + 1).padStart(5, "0")}-${Date.now().toString(36).toUpperCase()}`;
+      const invoiceId = `INV-${String(bills.length + 1).padStart(7, "0")}`;
       const invoiceDate = new Date().toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",

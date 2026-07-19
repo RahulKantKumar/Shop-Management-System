@@ -459,8 +459,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
                 </Text>
                 <Text style={styles.companyDetailText}>
                   <Text style={styles.boldText}>Address:</Text> Dev Electricals,
-                  Jaganpura Road, Bashudev Nagar,{"\n"}
-                  Bhogipur, Saidani Chak, Patna, Bihar 800027
+                  Shahpur, Jaganpura Road, Patna, Bihar 800027
                 </Text>
               </View>
             </View>
