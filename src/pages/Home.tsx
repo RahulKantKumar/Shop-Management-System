@@ -421,9 +421,9 @@ const Home = () => {
 
       {/* Analytics */}
       <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-2xl border border-border/50 glass-panel p-5 shadow-elegant relative overflow-hidden group hover:border-primary/20 transition-smooth">
+        <div className="rounded-2xl border border-border/50 bg-background/40 backdrop-blur-md p-5 shadow-lg relative overflow-hidden group hover:border-primary/20 transition-all duration-300">
           {/* subtle decorative glow for the card */}
-          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-smooth" />
+          <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-all duration-500" />
           <div className="relative z-10 flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
@@ -519,9 +519,9 @@ const Home = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border/50 glass-panel p-5 shadow-elegant relative overflow-hidden group hover:border-primary/20 transition-smooth">
+        <div className="rounded-2xl border border-border/50 bg-background/40 backdrop-blur-md p-5 shadow-lg relative overflow-hidden group hover:border-primary/20 transition-all duration-300">
           {/* subtle decorative glow for the card */}
-          <div className="absolute bottom-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-smooth" />
+          <div className="absolute bottom-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-all duration-500" />
           <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
@@ -583,7 +583,7 @@ const Home = () => {
       </section>
 
       {/* Recent bills */}
-      <section className="mt-6 mb-6 rounded-2xl glass-panel border border-border/50 shadow-elegant overflow-hidden relative group hover:border-primary/20 transition-smooth">
+      <section className="mt-6 mb-6 rounded-2xl bg-background/40 backdrop-blur-md border border-border/50 shadow-lg overflow-hidden relative group hover:border-primary/20 transition-all duration-300">
         <div className="relative z-10 px-5 md:px-6 py-4 border-b border-border/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-background/20 backdrop-blur-sm">
           <div className="flex items-start gap-2">
             <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
