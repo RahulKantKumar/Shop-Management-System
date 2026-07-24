@@ -293,7 +293,7 @@ const Inventory = () => {
       )}
 
       {/* Add / Edit form */}
-      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface pb-6 md:pb-6">
+      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface pb-6 md:pb-6 hover:shadow-lg transition-shadow duration-300">
         <div className="flex items-center gap-2 mb-3">
           <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
@@ -441,7 +441,7 @@ const Inventory = () => {
               )}
               <Button
                 onClick={submit}
-                className="w-full md:w-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
+                className="w-full md:w-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold active:scale-95 transition-all duration-200"
               >
                 {isEditing ? (
                   <Save className="w-4 h-4 mr-1" />
@@ -476,7 +476,7 @@ const Inventory = () => {
         <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[48vh] overflow-y-auto">
           <table className="w-full text-xs leading-none table-fixed">
             <thead>
-              <tr className="bg-primary text-primary-foreground">
+              <tr className="bg-primary text-primary-foreground sticky top-0 z-10">
                 <th className="text-left font-semibold px-4 py-1.5 w-28">ID</th>
                 <th className="text-left font-semibold px-4 py-1.5">Product</th>
                 <th className="text-right font-semibold px-4 py-1.5 w-36">
@@ -514,8 +514,8 @@ const Inventory = () => {
                   <tr
                     key={i.id}
                     className={cn(
-                      "h-7 border-b border-border last:border-0 hover:bg-accent/30 transition-smooth [&>td]:py-1",
-                      editingId === i.id && "bg-primary/10"
+                      "h-7 border-b border-border last:border-0 hover:bg-gradient-to-r hover:from-primary/5 hover:to-transparent transition-all duration-200 [&>td]:py-1",
+                      editingId === i.id && "bg-gradient-to-r from-primary/15 via-primary/5 to-transparent ring-1 ring-primary/20"
                     )}
                   >
                     <td className="px-4 py-1.5 max-w-0">
@@ -538,7 +538,7 @@ const Inventory = () => {
                     <td className="px-4 py-1.5 text-right">
                       <span
                         className={cn(
-                          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold tabular-nums",
+                          "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-semibold tabular-nums hover:scale-110 transition-transform duration-200",
                           out
                             ? "bg-destructive/10 text-destructive"
                             : low
@@ -610,9 +610,9 @@ const Stat = ({
 }) => (
   <div
     className={cn(
-      "rounded-2xl p-4 md:p-5 border shadow-card transition-smooth",
+      "rounded-2xl p-4 md:p-5 border shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lg",
       accent === "primary"
-        ? "bg-secondary text-secondary-foreground border-secondary"
+        ? "bg-secondary text-secondary-foreground border-secondary hover:shadow-[0_0_20px_hsl(var(--primary)/0.2)]"
         : "bg-card border-border"
     )}
   >
@@ -628,7 +628,7 @@ const Stat = ({
     <p
       className={cn(
         "mt-2 text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk]",
-        accent === "warn" && "text-destructive"
+        accent === "warn" && "text-destructive animate-pulse"
       )}
     >
       {value}

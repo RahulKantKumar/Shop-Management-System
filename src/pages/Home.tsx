@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -358,9 +358,9 @@ const Home = () => {
       }
     >
       {/* Business snapshot */}
-      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant">
-        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
-        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl" />
+      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant animate-fade-in">
+        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl animate-float" />
+        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl animate-float [animation-delay:1.5s]" />
 
         <div
           className="absolute inset-0 opacity-[0.035]"
@@ -396,18 +396,20 @@ const Home = () => {
               { label: "Today's Sales", value: revenueSum },
               { label: "Monthly Profit", value: monthlyProfit },
               { label: "Monthly Sales", value: monthlyRevenueSum },
-            ].map((stat) => (
+            ].map((stat, idx) => (
               <div
                 key={stat.label}
-                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-lg"
+                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:scale-[1.02] hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-[0_0_30px_hsl(var(--primary)/0.15)] animate-slide-up"
+                style={{ animationDelay: `${idx * 100}ms` }}
               >
                 <div className="flex items-center gap-2">
-                  <div className="h-2 w-2 rounded-full bg-primary" />
+                  <div className="h-2 w-2 rounded-full bg-primary group-hover:shadow-[0_0_8px_hsl(var(--primary)/0.6)] transition-shadow duration-300" />
                   <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-secondary-foreground/55">
                     {stat.label}
                   </p>
+                  <TrendingUp className="w-3 h-3 ml-auto text-primary/0 group-hover:text-primary/60 transition-all duration-300" />
                 </div>
-                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none">
+                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none tabular-nums font-[Space_Grotesk]">
                   ₹
                   {stat.value.toLocaleString("en-IN", {
                     maximumFractionDigits: 0,
@@ -420,9 +422,11 @@ const Home = () => {
       </section>
 
       {/* Analytics */}
-      <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3">
+      <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr] animate-fade-in [animation-delay:200ms]">
+        <div className="rounded-2xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden group hover:border-primary/20 hover:shadow-[0_8px_30px_-12px_hsl(var(--primary)/0.25)] transition-all duration-300">
+          {/* subtle decorative glow for the card */}
+          <div className="absolute top-0 right-0 w-40 h-40 bg-primary/5 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
+          <div className="relative z-10 flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Sales trend
@@ -464,12 +468,12 @@ const Home = () => {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-border/70 bg-background/60 p-3"
+                className="rounded-xl border border-border/70 bg-background/60 p-3 hover:border-primary/20 transition-all duration-200"
               >
                 <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                   {item.label}
                 </p>
-                <p className="mt-2 text-lg font-semibold text-foreground">
+                <p className="mt-2 text-lg font-semibold text-foreground tabular-nums font-[Space_Grotesk]">
                   ₹
                   {item.revenue.toLocaleString("en-IN", {
                     maximumFractionDigits: 0,
@@ -504,7 +508,7 @@ const Home = () => {
                     className="flex flex-1 flex-col items-center gap-2"
                   >
                     <div
-                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40"
+                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40 hover:brightness-110 hover:from-primary hover:to-primary/60 transition-all duration-200 cursor-default"
                       style={{ height: `${height}%` }}
                     />
                     <span className="text-[10px] text-muted-foreground">
@@ -517,8 +521,10 @@ const Home = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3 mb-3">
+        <div className="rounded-2xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden group hover:border-emerald-500/20 hover:shadow-[0_8px_30px_-12px_hsl(142_70%_42%/0.2)] transition-all duration-300">
+          {/* subtle decorative glow for the card */}
+          <div className="absolute bottom-0 right-0 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
+          <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Top-selling products
@@ -542,10 +548,10 @@ const Home = () => {
               {topProducts.map((product, index) => (
                 <div
                   key={product.name}
-                  className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5"
+                  className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 hover:bg-primary/5 hover:translate-x-0.5 hover:border-primary/20 transition-all duration-200"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/5 text-[10px] font-semibold text-primary">
                       {index + 1}
                     </span>
                     <div className="min-w-0">
@@ -579,8 +585,8 @@ const Home = () => {
       </section>
 
       {/* Recent bills */}
-      <section className="mt-6 mb-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
-        <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="mt-6 mb-6 rounded-2xl bg-card border border-border/50 shadow-sm overflow-hidden relative group hover:border-primary/20 hover:shadow-lg transition-all duration-300 animate-fade-in [animation-delay:400ms]">
+        <div className="relative z-10 px-5 md:px-6 py-4 border-b border-border/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-2">
             <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
               <Receipt className="w-4 h-4" />
@@ -623,12 +629,12 @@ const Home = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedBill(b)}
-                      className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
+                      className="group/row grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-gradient-to-r hover:from-primary/10 hover:to-transparent focus-visible:bg-primary/15 focus-visible:outline-none transition-all duration-200 md:px-6"
                       aria-label={`View invoice ${b.id} for ${b.customer}`}
                     >
                       <div className="min-w-0">
                         <div className="flex min-w-0 items-center gap-2">
-                          <p className="truncate font-semibold">{b.customer}</p>
+                          <p className="truncate font-semibold group-hover/row:text-primary transition-colors duration-200">{b.customer}</p>
                           {phone && (
                             <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
                               {phone}
@@ -639,7 +645,7 @@ const Home = () => {
                           {b.id} · {new Date(b.date).toLocaleString()}
                         </p>
                       </div>
-                      <span className="font-bold tabular-nums">
+                      <span className="font-bold tabular-nums font-[Space_Grotesk] group-hover/row:scale-105 origin-right transition-transform duration-200">
                         ₹{b.total.toFixed(2)}
                       </span>
                     </button>
