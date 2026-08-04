@@ -1,12 +1,13 @@
 import { NavLink } from "react-router-dom";
-import { Home, Receipt, Package, Store } from "lucide-react";
+import { Home, ReceiptIndianRupee, ReceiptText, Package, Store } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { cn } from "@/lib/utils";
 
 const items = [
   { to: "/", label: "Home", icon: Home, end: true },
-  { to: "/billing", label: "Billing", icon: Receipt },
+  { to: "/billing", label: "Billing", icon: ReceiptIndianRupee },
   { to: "/inventory", label: "Inventory", icon: Package },
+  { to: "/invoice", label: "Invoicing", icon: ReceiptText },
 ];
 
 export const Sidebar = () => {

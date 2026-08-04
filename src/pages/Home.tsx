@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,12 @@ import {
 import { Button } from "@/components/ui/button";
 import type { Bill } from "@/database/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { getBills, billsQueryKey } from "@/services/billing";
+import {
+  billsQueryKey,
+  getBills,
+  getInvoices,
+  invoicesQueryKey,
+} from "@/services/billing";
 import { getInventory, inventoryQueryKey } from "@/services/inventory";
 import {
   backupStatusQueryKey,
@@ -22,13 +27,10 @@ import {
 } from "@/services/backup";
 import { toast } from "sonner";
 import {
-  Receipt,
-  Package,
+  ReceiptText,
+  ReceiptIndianRupee,
   ArrowUpRight,
   Zap,
-  TrendingUp,
-  IndianRupee,
-  Boxes,
   RefreshCw,
   CloudUpload,
   CloudAlert,
@@ -60,6 +62,7 @@ type LegacyBill = Bill & {
 const Home = () => {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [billSearch, setBillSearch] = useState("");
+  const [invoiceSearch, setInvoiceSearch] = useState("");
   const { data: inventory = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
@@ -67,6 +70,10 @@ const Home = () => {
   const { data: bills = [] } = useQuery({
     queryKey: billsQueryKey,
     queryFn: getBills,
+  });
+  const { data: invoices = [] } = useQuery({
+    queryKey: invoicesQueryKey,
+    queryFn: getInvoices,
   });
   const {
     data: backupStatus,
@@ -312,15 +319,23 @@ const Home = () => {
       .slice(0, 20);
   }, [bills, inventory]);
 
+  const recentBills = useMemo(() => {
+    return bills;
+  }, [bills]);
+
+  const recentInvoices = useMemo(() => {
+    return invoices;
+  }, [invoices]);
+
   const visibleBills = useMemo(() => {
     const query = billSearch.trim().toLowerCase();
     const compactQuery = query.replace(/[₹,\s]/g, "");
 
     if (!query) {
-      return bills.slice(0, 10);
+      return recentBills.slice(0, 10);
     }
 
-    return bills.filter((bill) => {
+    return recentBills.filter((bill) => {
       const searchableText = [
         bill.customer,
         bill.id,
@@ -340,12 +355,43 @@ const Home = () => {
         Boolean(compactQuery && compactSearchableText.includes(compactQuery))
       );
     });
-  }, [bills, billSearch]);
+  }, [recentBills, billSearch]);
+
+  const visibleInvoices = useMemo(() => {
+    const query = invoiceSearch.trim().toLowerCase();
+    const compactQuery = query.replace(/[₹,\s]/g, "");
+
+    if (!query) {
+      return recentInvoices.slice(0, 10);
+    }
+
+    return recentInvoices.filter((bill) => {
+      const searchableText = [
+        bill.customer,
+        bill.id,
+        bill.total,
+        bill.total.toFixed(2),
+        bill.invoiceData?.customerName,
+        bill.invoiceData?.invoiceId,
+        bill.invoiceData?.phone,
+      ]
+        .filter((value) => value !== undefined && value !== null)
+        .join(" ")
+        .toLowerCase();
+      const compactSearchableText = searchableText.replace(/[₹,\s]/g, "");
+
+      return (
+        searchableText.includes(query) ||
+        Boolean(compactQuery && compactSearchableText.includes(compactQuery))
+      );
+    });
+  }, [invoiceSearch, recentInvoices]);
   const isSearchingBills = billSearch.trim().length > 0;
+  const isSearchingInvoices = invoiceSearch.trim().length > 0;
 
   return (
     <AppShell
-      title="Welcome back"
+      title="Welcome back!"
       subtitle="Quick snapshot of your shop. Jump into Billing or Inventory."
       actions={
         <BackupAction
@@ -358,9 +404,9 @@ const Home = () => {
       }
     >
       {/* Business snapshot */}
-      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant animate-fade-in">
-        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl animate-float" />
-        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl animate-float [animation-delay:1.5s]" />
+      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant">
+        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
+        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl" />
 
         <div
           className="absolute inset-0 opacity-[0.035]"
@@ -396,20 +442,18 @@ const Home = () => {
               { label: "Today's Sales", value: revenueSum },
               { label: "Monthly Profit", value: monthlyProfit },
               { label: "Monthly Sales", value: monthlyRevenueSum },
-            ].map((stat, idx) => (
+            ].map((stat) => (
               <div
                 key={stat.label}
-                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:scale-[1.02] hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-[0_0_30px_hsl(var(--primary)/0.15)] animate-slide-up"
-                style={{ animationDelay: `${idx * 100}ms` }}
+                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-lg"
               >
                 <div className="flex items-center gap-2">
-                  <div className="h-2 w-2 rounded-full bg-primary group-hover:shadow-[0_0_8px_hsl(var(--primary)/0.6)] transition-shadow duration-300" />
+                  <div className="h-2 w-2 rounded-full bg-primary" />
                   <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-secondary-foreground/55">
                     {stat.label}
                   </p>
-                  <TrendingUp className="w-3 h-3 ml-auto text-primary/0 group-hover:text-primary/60 transition-all duration-300" />
                 </div>
-                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none tabular-nums font-[Space_Grotesk]">
+                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none">
                   ₹
                   {stat.value.toLocaleString("en-IN", {
                     maximumFractionDigits: 0,
@@ -422,11 +466,9 @@ const Home = () => {
       </section>
 
       {/* Analytics */}
-      <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr] animate-fade-in [animation-delay:200ms]">
-        <div className="rounded-2xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden group hover:border-primary/20 hover:shadow-[0_8px_30px_-12px_hsl(var(--primary)/0.25)] transition-all duration-300">
-          {/* subtle decorative glow for the card */}
-          <div className="absolute top-0 right-0 w-40 h-40 bg-primary/5 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
-          <div className="relative z-10 flex items-start justify-between gap-3">
+      <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Sales trend
@@ -468,12 +510,12 @@ const Home = () => {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-border/70 bg-background/60 p-3 hover:border-primary/20 transition-all duration-200"
+                className="rounded-xl border border-border/70 bg-background/60 p-3"
               >
                 <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                   {item.label}
                 </p>
-                <p className="mt-2 text-lg font-semibold text-foreground tabular-nums font-[Space_Grotesk]">
+                <p className="mt-2 text-lg font-semibold text-foreground">
                   ₹
                   {item.revenue.toLocaleString("en-IN", {
                     maximumFractionDigits: 0,
@@ -508,7 +550,7 @@ const Home = () => {
                     className="flex flex-1 flex-col items-center gap-2"
                   >
                     <div
-                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40 hover:brightness-110 hover:from-primary hover:to-primary/60 transition-all duration-200 cursor-default"
+                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40"
                       style={{ height: `${height}%` }}
                     />
                     <span className="text-[10px] text-muted-foreground">
@@ -521,10 +563,8 @@ const Home = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border/50 bg-card p-5 shadow-sm relative overflow-hidden group hover:border-emerald-500/20 hover:shadow-[0_8px_30px_-12px_hsl(142_70%_42%/0.2)] transition-all duration-300">
-          {/* subtle decorative glow for the card */}
-          <div className="absolute bottom-0 right-0 w-40 h-40 bg-emerald-500/5 rounded-full blur-3xl opacity-0 group-hover:opacity-100 transition-all duration-700" />
-          <div className="relative z-10 flex items-start justify-between gap-3 mb-3">
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
+          <div className="flex items-start justify-between gap-3 mb-3">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
                 Top-selling products
@@ -548,10 +588,10 @@ const Home = () => {
               {topProducts.map((product, index) => (
                 <div
                   key={product.name}
-                  className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5 hover:bg-primary/5 hover:translate-x-0.5 hover:border-primary/20 transition-all duration-200"
+                  className="flex items-center justify-between rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5"
                 >
                   <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/5 text-[10px] font-semibold text-primary">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[10px] font-semibold text-primary">
                       {index + 1}
                     </span>
                     <div className="min-w-0">
@@ -585,76 +625,150 @@ const Home = () => {
       </section>
 
       {/* Recent bills */}
-      <section className="mt-6 mb-6 rounded-2xl bg-card border border-border/50 shadow-sm overflow-hidden relative group hover:border-primary/20 hover:shadow-lg transition-all duration-300 animate-fade-in [animation-delay:400ms]">
-        <div className="relative z-10 px-5 md:px-6 py-4 border-b border-border/50 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-2">
-            <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-lg bg-primary/15 text-primary">
-              <Receipt className="w-4 h-4" />
-            </span>
-            <div>
-              <h3 className="font-semibold">Recent Bills</h3>
-              <p className="text-xs text-muted-foreground">
-                {isSearchingBills
-                  ? `${visibleBills.length} match${visibleBills.length === 1 ? "" : "es"} found`
-                  : `Latest ${Math.min(bills.length, 10)} bills${bills.length > 5 ? ", scroll for more" : ""}`}
-              </p>
+      <section className="mt-6 mb-6 grid gap-6 xl:grid-cols-2">
+        <div className="rounded-2xl bg-card border border-border shadow-card overflow-hidden">
+          <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-primary">
+                <ReceiptIndianRupee className="h-8 w-8" />
+              </span>
+              <div>
+                <h3 className="font-semibold">Recent Bills</h3>
+                <p className="text-xs text-muted-foreground">
+                  {isSearchingBills
+                    ? `${visibleBills.length} match${visibleBills.length === 1 ? "" : "es"} found`
+                    : `Latest ${Math.min(recentBills.length, 10)} bills${recentBills.length > 5 ? ", scroll for more" : ""}`}
+                </p>
+              </div>
+            </div>
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={billSearch}
+                onChange={(event) => setBillSearch(event.target.value)}
+                placeholder="Search name, mobile or amount..."
+                className="h-8 pl-9"
+              />
             </div>
           </div>
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={billSearch}
-              onChange={(event) => setBillSearch(event.target.value)}
-              placeholder="Search name, mobile or amount..."
-              className="h-8 pl-9"
-            />
-          </div>
-        </div>
-        {bills.length === 0 ? (
-          <div className="px-6 py-12 text-center text-muted-foreground text-sm">
-            No bills yet. Generate your first bill to see it here.
-          </div>
-        ) : visibleBills.length === 0 ? (
-          <div className="px-6 py-12 text-center text-muted-foreground text-sm">
-            No bills match your search.
-          </div>
-        ) : (
-          <div className="shop-table-container max-h-[21.25rem] overflow-y-auto">
-            <ul className="divide-y divide-border">
-              {visibleBills.map((b) => {
-                const phone = b.invoiceData?.phone?.trim();
+          {recentBills.length === 0 ? (
+            <div className="px-6 py-12 text-center text-muted-foreground text-sm">
+              No bills yet. Generate your first bill to see it here.
+            </div>
+          ) : visibleBills.length === 0 ? (
+            <div className="px-6 py-12 text-center text-muted-foreground text-sm">
+              No bills match your search.
+            </div>
+          ) : (
+            <div className="shop-table-container max-h-[21.25rem] overflow-y-auto">
+              <ul className="divide-y divide-border">
+                {visibleBills.map((b) => {
+                  const phone = b.invoiceData?.phone?.trim();
 
-                return (
-                  <li key={b.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedBill(b)}
-                      className="group/row grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-gradient-to-r hover:from-primary/10 hover:to-transparent focus-visible:bg-primary/15 focus-visible:outline-none transition-all duration-200 md:px-6"
-                      aria-label={`View invoice ${b.id} for ${b.customer}`}
-                    >
-                      <div className="min-w-0">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <p className="truncate font-semibold group-hover/row:text-primary transition-colors duration-200">{b.customer}</p>
-                          {phone && (
-                            <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
-                              {phone}
-                            </span>
-                          )}
+                  return (
+                    <li key={b.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBill(b)}
+                        className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
+                        aria-label={`View invoice ${b.id} for ${b.customer}`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <p className="truncate font-semibold">{b.customer}</p>
+                            {phone && (
+                              <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                                {phone}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {b.id} · {new Date(b.date).toLocaleString()}
+                          </p>
                         </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {b.id} · {new Date(b.date).toLocaleString()}
-                        </p>
-                      </div>
-                      <span className="font-bold tabular-nums font-[Space_Grotesk] group-hover/row:scale-105 origin-right transition-transform duration-200">
-                        ₹{b.total.toFixed(2)}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        <span className="font-bold tabular-nums">
+                          ₹{b.total.toFixed(2)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl bg-card border border-border shadow-card overflow-hidden">
+          <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2">
+              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-primary">
+                <ReceiptText className="w-8 h-8" />
+              </span>
+              <div>
+                <h3 className="font-semibold">Recent Invoices</h3>
+                <p className="text-xs text-muted-foreground">
+                  {isSearchingInvoices
+                    ? `${visibleInvoices.length} match${visibleInvoices.length === 1 ? "" : "es"} found`
+                    : `Latest ${Math.min(recentInvoices.length, 10)} invoices${recentInvoices.length > 5 ? ", scroll for more" : ""}`}
+                </p>
+              </div>
+            </div>
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={invoiceSearch}
+                onChange={(event) => setInvoiceSearch(event.target.value)}
+                placeholder="Search name, mobile or amount..."
+                className="h-8 pl-9"
+              />
+            </div>
           </div>
-        )}
+          {recentInvoices.length === 0 ? (
+            <div className="px-6 py-12 text-center text-muted-foreground text-sm">
+              No invoices yet. Generate your first invoice to see it here.
+            </div>
+          ) : visibleInvoices.length === 0 ? (
+            <div className="px-6 py-12 text-center text-muted-foreground text-sm">
+              No invoices match your search.
+            </div>
+          ) : (
+            <div className="shop-table-container max-h-[21.25rem] overflow-y-auto">
+              <ul className="divide-y divide-border">
+                {visibleInvoices.map((b) => {
+                  const phone = b.invoiceData?.phone?.trim();
+
+                  return (
+                    <li key={b.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBill(b)}
+                        className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
+                        aria-label={`View invoice ${b.id} for ${b.customer}`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <p className="truncate font-semibold">{b.customer}</p>
+                            {phone && (
+                              <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                                {phone}
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {b.id} · {new Date(b.date).toLocaleString()}
+                          </p>
+                        </div>
+                        <span className="font-bold tabular-nums">
+                          ₹{b.total.toFixed(2)}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
       </section>
 
       <Dialog
@@ -667,7 +781,7 @@ const Home = () => {
       >
         <DialogContent className="flex h-[92vh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-12">
-            <DialogTitle>Invoice {selectedBill?.id}</DialogTitle>
+            <DialogTitle>Bill {selectedBill?.id}</DialogTitle>
             <DialogDescription>
               {selectedBill?.customer} · Customer bill preview
             </DialogDescription>
@@ -678,7 +792,7 @@ const Home = () => {
               <Suspense
                 fallback={
                   <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                    Loading invoice preview...
+                    Loading bill preview...
                   </div>
                 }
               >
@@ -705,11 +819,11 @@ const Home = () => {
             ) : (
               <div className="flex h-full items-center justify-center p-8 text-center">
                 <div>
-                  <p className="font-medium">Invoice preview unavailable</p>
+                  <p className="font-medium">Bill preview unavailable</p>
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                    This bill was saved before PDF invoice details were
+                    This bill was saved before PDF bill details were
                     recorded. New bills can be viewed here in their shared
-                    invoice format.
+                    bill format.
                   </p>
                 </div>
               </div>

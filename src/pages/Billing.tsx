@@ -20,7 +20,7 @@ import {
   Plus,
   Printer,
   Trash2,
-  Receipt,
+  ReceiptIndianRupee,
   User,
   Phone,
   Mail,
@@ -50,7 +50,7 @@ const Billing = () => {
   const lastSavedBillFingerprint = useStore(
     (state) => state.lastSavedBillFingerprint
   );
-  const lastSavedInvoiceData = useStore((state) => state.lastSavedInvoiceData);
+  const lastSavedBillData = useStore((state) => state.lastSavedBillData);
   const setLastSavedBill = useStore((state) => state.setLastSavedBill);
   const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -131,7 +131,7 @@ const Billing = () => {
     items,
   });
   const isReprint =
-    lastSavedBillFingerprint === billFingerprint && lastSavedInvoiceData !== null;
+    lastSavedBillFingerprint === billFingerprint && lastSavedBillData !== null;
   const mobileInputRegex = /^[5-9]\d{0,9}$/;
   const mobileRegex = /^[5-9]\d{9}$/;
   const isExactSelected = selectedItem && query === selectedItem.name;
@@ -244,10 +244,10 @@ const Billing = () => {
 
     let invoiceData: InvoicePDFData;
 
-    if (isReprint && lastSavedInvoiceData) {
-      invoiceData = lastSavedInvoiceData;
+    if (isReprint && lastSavedBillData) {
+      invoiceData = lastSavedBillData;
     } else {
-      const invoiceId = `INV-${String(bills.length + 1).padStart(7, "0")}`;
+      const invoiceId = `BIL-${String(bills.length + 1).padStart(7, "0")}`;
       const invoiceDate = new Date().toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",
@@ -310,13 +310,15 @@ const Billing = () => {
       }
 
       const printFrame = document.createElement("iframe");
-      printFrame.setAttribute("title", `Print invoice ${invoiceData.invoiceId}`);
+      printFrame.setAttribute("title", `Print bill ${invoiceData.invoiceId}`);
       printFrame.style.position = "fixed";
-      printFrame.style.right = "0";
-      printFrame.style.bottom = "0";
+      printFrame.style.top = "0";
+      printFrame.style.left = "0";
       printFrame.style.width = "0";
       printFrame.style.height = "0";
       printFrame.style.border = "0";
+      printFrame.style.opacity = "0";
+      printFrame.style.pointerEvents = "none";
       printFrame.src = url;
 
       printFrame.onload = () => {
@@ -329,13 +331,10 @@ const Billing = () => {
       document.body.appendChild(printFrame);
       pendingPrintUrl = null;
 
-      window.setTimeout(
-        () => {
-          printFrame.remove();
-          URL.revokeObjectURL(url);
-        },
-        5 * 60 * 1000
-      );
+      window.setTimeout(() => {
+        printFrame.remove();
+        URL.revokeObjectURL(url);
+      }, 5 * 60 * 1000);
 
       toast.success(
         isReprint ? "Print dialog opened." : "Bill saved. Print dialog opened."
@@ -578,7 +577,7 @@ const Billing = () => {
       <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
         <div className="flex items-center justify-between px-5 md:px-6 py-4 border-b border-border bg-secondary/[0.02]">
           <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-primary" />
+            <ReceiptIndianRupee className="w-6 h-6 text-primary" />
             <h3 className="font-semibold">Bill Items</h3>
           </div>
           <span className="text-xs text-muted-foreground">

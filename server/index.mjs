@@ -49,6 +49,16 @@ db.exec(`
     invoice_data TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,
+    customer TEXT NOT NULL,
+    email TEXT,
+    address TEXT,
+    total REAL NOT NULL,
+    date TEXT NOT NULL,
+    invoice_data TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS inventory_sync_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     last_synced_at TEXT,
@@ -151,6 +161,18 @@ const saveBill = db.prepare(`
     date = excluded.date,
     invoice_data = excluded.invoice_data
 `);
+const listInvoices = db.prepare(`SELECT ${billColumns} FROM invoices ORDER BY date DESC`);
+const saveInvoice = db.prepare(`
+  INSERT INTO invoices (id, customer, email, address, total, date, invoice_data)
+  VALUES (@id, @customer, @email, @address, @total, @date, @invoiceData)
+  ON CONFLICT(id) DO UPDATE SET
+    customer = excluded.customer,
+    email = excluded.email,
+    address = excluded.address,
+    total = excluded.total,
+    date = excluded.date,
+    invoice_data = excluded.invoice_data
+`);
 const consumeStock = db.prepare(`
   UPDATE inventory
   SET quantity = MAX(0, quantity - @qty)
@@ -217,6 +239,15 @@ const recordBill = db.transaction((bill, stockItems) => {
   }
 
   saveBill.run({
+    ...bill,
+    email: bill.email || null,
+    address: bill.address || null,
+    invoiceData: bill.invoiceData ? JSON.stringify(bill.invoiceData) : null,
+  });
+});
+
+const recordInvoice = db.transaction((bill) => {
+  saveInvoice.run({
     ...bill,
     email: bill.email || null,
     address: bill.address || null,
@@ -494,6 +525,13 @@ function parsedBills() {
   }));
 }
 
+function parsedInvoices() {
+  return listInvoices.all().map((bill) => ({
+    ...bill,
+    invoiceData: bill.invoiceData ? JSON.parse(bill.invoiceData) : undefined,
+  }));
+}
+
 function googleBackupPayload(createdAt) {
   const inventory = listInventory.all();
   const bills = parsedBills();
@@ -509,6 +547,7 @@ function googleBackupPayload(createdAt) {
     data: {
       inventory,
       bills,
+      invoices: parsedInvoices(),
     },
   };
 }
@@ -675,6 +714,11 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/invoices") {
+      sendJson(response, 200, parsedInvoices());
+      return;
+    }
+
     if (request.method === "POST" && url.pathname === "/api/bills") {
       const payload = await readJson(request);
       const stockItems = Array.isArray(payload.stockItems)
@@ -685,6 +729,13 @@ const server = createServer(async (request, response) => {
         : [];
 
       recordBill(validatedBill(payload.bill), stockItems);
+      sendJson(response, 201, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/invoices") {
+      const payload = await readJson(request);
+      recordInvoice(validatedBill(payload.bill));
       sendJson(response, 201, { ok: true });
       return;
     }

@@ -30,6 +30,7 @@ Font.register({
 });
 
 export interface InvoicePDFData {
+  documentType?: "bill" | "invoice";
   invoiceId: string;
   date: string;
   customerName: string;
@@ -417,11 +418,58 @@ const getLineTax = (item: BillItem, discountFactor: number) => {
   return (taxable * (item.gstRate / 2)) / 100;
 };
 
+const pdfCopy = {
+  bill: {
+    copyLabel: "Original Bill",
+    digitalCopyLabel: "Digital Bill",
+    title: "Sales Bill",
+    numberLabel: "Bill No",
+    placeLabel: "Place of Sale",
+    customerTitle: "Billed To:",
+    itemDescription: "Item Description",
+    rate: "Rate",
+    qty: "Qty",
+    gst: "GST %",
+    amount: "Amount",
+    subtotal: "Subtotal",
+    taxableValue: "Taxable Value",
+    netTotal: "Net Total",
+    declarationLines: [
+      "This is an original computer generated sales bill.",
+      "Subject to local jurisdiction only.",
+      "Easy replacement and return support available as per store policy.",
+      "Warranty and service support apply as per manufacturer or store policy.",
+    ],
+  },
+  invoice: {
+    copyLabel: "Original Invoice",
+    digitalCopyLabel: "Digital Invoice",
+    title: "Tax Invoice",
+    numberLabel: "Invoice No",
+    placeLabel: "Supply Location",
+    customerTitle: "Invoice To:",
+    itemDescription: "Product Details",
+    rate: "Unit Rate",
+    qty: "Units",
+    gst: "Tax %",
+    amount: "Line Total",
+    subtotal: "Goods Value",
+    taxableValue: "Net Taxable",
+    netTotal: "Invoice Total",
+    declarationLines: [
+      "Thank you for choosing Dev Electricals.",
+      "This sales invoice has been generated digitally.",
+      "Warranty and service support apply as per manufacturer or store policy.",
+    ],
+  },
+} as const;
+
 interface InvoicePDFProps {
   data: InvoicePDFData;
 }
 
 const InvoicePDF = ({ data }: InvoicePDFProps) => {
+  const copy = pdfCopy[data.documentType ?? "bill"];
   const discountFactor =
     data.subtotal > 0 ? data.taxableValue / data.subtotal : 1;
 
@@ -438,9 +486,11 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
       <Page size="A4" style={styles.page}>
         <View style={styles.topBar}>
           <Text style={styles.copyLabel}>
-            {data.showOriginalDigitalCopy ? "Original Digital Copy" : "Original Copy"}
+            {data.showOriginalDigitalCopy
+              ? copy.digitalCopyLabel
+              : copy.copyLabel}
           </Text>
-          <Text style={[styles.title, styles.invoiceBadge]}>Tax Invoice</Text>
+          <Text style={[styles.title, styles.invoiceBadge]}>{copy.title}</Text>
         </View>
 
         <View style={styles.invoiceHeader}>
@@ -471,7 +521,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
 
           <View style={styles.transactionStrip}>
             <View style={styles.transactionItem}>
-              <Text style={styles.transactionLabel}>Invoice No</Text>
+              <Text style={styles.transactionLabel}>{copy.numberLabel}</Text>
               <Text style={styles.transactionValue}>{data.invoiceId}</Text>
             </View>
             <View style={styles.transactionItem}>
@@ -479,7 +529,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
               <Text style={styles.transactionValue}>{data.date}</Text>
             </View>
             <View style={styles.transactionItem}>
-              <Text style={styles.transactionLabel}>Place of Sale</Text>
+              <Text style={styles.transactionLabel}>{copy.placeLabel}</Text>
               <Text style={styles.transactionValue}>Jaganpura, Patna, Bihar</Text>
             </View>
             <View style={[styles.transactionItem, styles.transactionItemLast]}>
@@ -490,7 +540,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
         </View>
 
         <View style={[styles.sectionBox, { padding: 7 }]}>
-          <Text style={styles.sectionTitle}>Billed To:</Text>
+          <Text style={styles.sectionTitle}>{copy.customerTitle}</Text>
 
           <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
             <View style={{ width: "50%", paddingRight: 6, paddingBottom: 4 }}>
@@ -540,18 +590,20 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
           {/* TABLE HEADER */}
           <View style={styles.tableHeader}>
             <Text style={[styles.cell, styles.serial]}>Sr.</Text>
-            <Text style={[styles.cell, styles.item]}>Item Description</Text>
+            <Text style={[styles.cell, styles.item]}>
+              {copy.itemDescription}
+            </Text>
             <Text style={[styles.cell, styles.rate, styles.headerCenter]}>
-              Rate ({CURRENCY_SYMBOL})
+              {copy.rate} ({CURRENCY_SYMBOL})
             </Text>
             <Text style={[styles.cell, styles.qty, styles.headerCenter]}>
-              Qty
+              {copy.qty}
             </Text>
             <Text style={[styles.cell, styles.gst, styles.headerCenter]}>
-              GST %
+              {copy.gst}
             </Text>
             <Text style={[styles.cell, styles.amount]}>
-              Amount ({CURRENCY_SYMBOL})
+              {copy.amount} ({CURRENCY_SYMBOL})
             </Text>
           </View>
 
@@ -602,7 +654,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
             </View>
             <View style={styles.totalsBox}>
               <View style={styles.totalRow}>
-                <Text>Subtotal</Text>
+                <Text>{copy.subtotal}</Text>
                 <Text>{formatCurrency(data.subtotal)}</Text>
               </View>
 
@@ -614,7 +666,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
               )}
 
               <View style={styles.totalRow}>
-                <Text>Taxable Value</Text>
+                <Text>{copy.taxableValue}</Text>
                 <Text>{formatCurrency(data.taxableValue)}</Text>
               </View>
 
@@ -629,7 +681,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
               </View>
 
               <View style={[styles.totalRow, styles.grandTotal]}>
-                <Text>Net Total</Text>
+                <Text>{copy.netTotal}</Text>
                 <Text>{formatCurrency(data.total)}</Text>
               </View>
             </View>
@@ -637,11 +689,9 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
 
           <View style={styles.footer}>
             <View style={styles.declaration}>
-              <Text>
-                Easy replacement and return support available as per store policy.
-              </Text>
-              <Text>This is a computer generated GST invoice.</Text>
-              <Text>Subject to local jurisdiction only.</Text>
+              {copy.declarationLines.map((line) => (
+                <Text key={line}>{line}</Text>
+              ))}
             </View>
 
             <View style={styles.signatureWrap}>
