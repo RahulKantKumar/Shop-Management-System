@@ -13,7 +13,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         type={type}
         className={cn(
           // Layout & shape
-          "flex h-11 w-full rounded-lg border border-input bg-background px-3.5 py-2.5",
+          "flex h-[var(--control-height)] w-full rounded-lg border border-input bg-background px-3.5 py-1",
           // Typography
           "text-sm font-medium text-foreground",
           // Placeholder

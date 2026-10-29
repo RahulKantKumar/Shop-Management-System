@@ -12,7 +12,7 @@ import logo from "@/assets/logo_dark.png";
 import notoRegular from "@/assets/fonts/NotoSans-Regular.ttf";
 import notoBold from "@/assets/fonts/NotoSans-Bold.ttf";
 
-const MAX_ROWS = 15;
+const MAX_ROWS = 24;
 const CURRENCY_SYMBOL = "\u20B9";
 
 Font.register({
@@ -51,7 +51,8 @@ export interface InvoicePDFData {
 
 const styles = StyleSheet.create({
   page: {
-    padding: 20,
+    padding: 18,
+    paddingBottom: 36,
     fontSize: 8.2,
     fontFamily: "NotoSans",
     color: "#000",
@@ -91,7 +92,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#000",
     backgroundColor: "#FFBF05",
-    paddingVertical: 4,
+    paddingVertical: 3,
     paddingHorizontal: 3,
     fontWeight: "bold",
   },
@@ -103,12 +104,12 @@ const styles = StyleSheet.create({
   tableRow: {
     width: "100%",
     flexDirection: "row",
-    minHeight: 15,
+    minHeight: 12,
     alignItems: "center",
   },
 
   cell: {
-    paddingVertical: 3,
+    paddingVertical: 1,
     paddingHorizontal: 5,
   },
 
@@ -120,12 +121,13 @@ const styles = StyleSheet.create({
   },
 
   item: {
-    width: "56%",
+    width: "52%",
   },
 
   rate: {
-    width: "8%",
+    width: "12%",
     textAlign: "center",
+    paddingHorizontal: 3,
   },
 
   qty: {
@@ -157,11 +159,11 @@ const styles = StyleSheet.create({
   totalsWrapper: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    marginTop: 6,
+    marginTop: 4,
   },
 
   totalsBox: {
-    width: "38%",
+    width: "36%",
     borderWidth: 1,
     borderColor: "#000",
   },
@@ -173,7 +175,7 @@ const styles = StyleSheet.create({
   },
 
   amountWords: {
-    marginTop: 7,
+    marginTop: 4,
     fontWeight: "bold",
     fontSize: 8,
   },
@@ -181,28 +183,28 @@ const styles = StyleSheet.create({
   totalRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingVertical: 2,
+    paddingHorizontal: 5,
   },
 
   grandTotal: {
     borderTopWidth: 1,
     borderTopColor: "#000",
     marginTop: 2,
-    paddingTop: 5,
-    fontSize: 10,
+    paddingTop: 3,
+    fontSize: 9,
     fontWeight: "bold",
   },
 
   /* ---------- FOOTER ---------- */
 
   footer: {
-    marginTop: 32,
+    marginTop: 14,
     flexDirection: "row",
     justifyContent: "space-between",
     borderTopWidth: 1,
     borderTopColor: "#000",
-    paddingTop: 8,
+    paddingTop: 5,
   },
 
   declaration: {
@@ -221,7 +223,7 @@ const styles = StyleSheet.create({
     width: "100%",
     borderTopWidth: 1,
     borderTopColor: "#000",
-    marginTop: 26,
+    marginTop: 16,
   },
 
   signatureText: {
@@ -235,7 +237,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 6,
+    marginBottom: 4,
     fontSize: 8,
     color: "#374151",
   },
@@ -249,12 +251,12 @@ const styles = StyleSheet.create({
   invoiceHeader: {
     borderWidth: 1,
     borderColor: "#111827",
-    marginBottom: 7,
+    marginBottom: 5,
   },
 
   brandRow: {
     flexDirection: "row",
-    paddingVertical: 10,
+    paddingVertical: 6,
     paddingHorizontal: 11,
     borderBottomWidth: 1,
     borderBottomColor: "#D1D5DB",
@@ -292,8 +294,8 @@ const styles = StyleSheet.create({
   },
 
   logo: {
-    width: 112,
-    height: 82,
+    width: 100,
+    height: 70,
     objectFit: "contain",
   },
 
@@ -314,8 +316,8 @@ const styles = StyleSheet.create({
 
   transactionItem: {
     width: "25%",
-    paddingVertical: 7,
-    paddingHorizontal: 8,
+    paddingVertical: 5,
+    paddingHorizontal: 7,
     borderRightWidth: 1,
     borderRightColor: "#D1D5DB",
   },
@@ -410,14 +412,6 @@ const numberToWords = (value: number) => {
 
 const formatCurrency = (amount: number) => `${amount.toFixed(2)}`;
 
-const getLineTaxableAmount = (item: BillItem, discountFactor: number) =>
-  item.rate * item.qty * discountFactor;
-
-const getLineTax = (item: BillItem, discountFactor: number) => {
-  const taxable = getLineTaxableAmount(item, discountFactor);
-  return (taxable * (item.gstRate / 2)) / 100;
-};
-
 const pdfCopy = {
   bill: {
     copyLabel: "Original Bill",
@@ -431,14 +425,12 @@ const pdfCopy = {
     qty: "Qty",
     gst: "GST %",
     amount: "Amount",
-    subtotal: "Subtotal",
-    taxableValue: "Taxable Value",
-    netTotal: "Net Total",
+    subtotal: "Total (Incl. GST)",
+    netTotal: "Subtotal (Payable)",
     declarationLines: [
-      "This is an original computer generated sales bill.",
-      "Subject to local jurisdiction only.",
-      "Easy replacement and return support available as per store policy.",
-      "Warranty and service support apply as per manufacturer or store policy.",
+      "Computer generated sales bill.",
+      "Subject to local jurisdiction.",
+      "Replacement & warranty as per store/manufacturer policy.",
     ],
   },
   invoice: {
@@ -452,14 +444,13 @@ const pdfCopy = {
     rate: "Unit Rate",
     qty: "Units",
     gst: "Tax %",
-    amount: "Line Total",
-    subtotal: "Goods Value",
-    taxableValue: "Net Taxable",
-    netTotal: "Invoice Total",
+    amount: "Amount",
+    subtotal: "Total (Incl. GST)",
+    netTotal: "Subtotal (Payable)",
     declarationLines: [
+      "Computer generated tax invoice.",
       "Thank you for choosing Dev Electricals.",
-      "This sales invoice has been generated digitally.",
-      "Warranty and service support apply as per manufacturer or store policy.",
+      "Warranty & service as per store/manufacturer policy.",
     ],
   },
 } as const;
@@ -470,8 +461,6 @@ interface InvoicePDFProps {
 
 const InvoicePDF = ({ data }: InvoicePDFProps) => {
   const copy = pdfCopy[data.documentType ?? "bill"];
-  const discountFactor =
-    data.subtotal > 0 ? data.taxableValue / data.subtotal : 1;
 
   const rows = [
     ...data.items,
@@ -509,7 +498,7 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
                 </Text>
                 <Text style={styles.companyDetailText}>
                   <Text style={styles.boldText}>Address:</Text> Dev Electricals,
-                  Shahpur, Jaganpura Road, Patna, Bihar 800027
+                  Shahpur, Jaganpura Road, Patna, Bihar, 800027
                 </Text>
               </View>
             </View>
@@ -530,7 +519,9 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
             </View>
             <View style={styles.transactionItem}>
               <Text style={styles.transactionLabel}>{copy.placeLabel}</Text>
-              <Text style={styles.transactionValue}>Jaganpura, Patna, Bihar</Text>
+              <Text style={styles.transactionValue}>
+                Jaganpura, Patna, Bihar
+              </Text>
             </View>
             <View style={[styles.transactionItem, styles.transactionItemLast]}>
               <Text style={styles.transactionLabel}>Payment Mode</Text>
@@ -608,19 +599,13 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
           </View>
 
           <View style={[styles.verticalSeparator, { left: "6%" }]} />
-          <View style={[styles.verticalSeparator, { left: "62%" }]} />
+          <View style={[styles.verticalSeparator, { left: "58%" }]} />
           <View style={[styles.verticalSeparator, { left: "70%" }]} />
           <View style={[styles.verticalSeparator, { left: "78%" }]} />
           <View style={[styles.verticalSeparator, { left: "86%" }]} />
 
           {rows.map((item, index) => {
-            const lineTaxable = item
-              ? getLineTaxableAmount(item, discountFactor)
-              : 0;
-
-            const cgst = item ? getLineTax(item, discountFactor) : 0;
-            const sgst = item ? getLineTax(item, discountFactor) : 0;
-            const lineTotal = item ? lineTaxable + cgst + sgst : undefined;
+            const lineTotal = item ? item.rate * item.qty : undefined;
 
             return (
               <View style={styles.tableRow} key={`row-${index}`}>
@@ -658,6 +643,16 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
                 <Text>{formatCurrency(data.subtotal)}</Text>
               </View>
 
+              <View style={styles.totalRow}>
+                <Text>CGST (included)</Text>
+                <Text>{formatCurrency(data.cgstAmount)}</Text>
+              </View>
+
+              <View style={styles.totalRow}>
+                <Text>SGST (included)</Text>
+                <Text>{formatCurrency(data.sgstAmount)}</Text>
+              </View>
+
               {data.discountPct > 0 && data.discountAmount > 0 && (
                 <View style={styles.totalRow}>
                   <Text>Discount ({data.discountPct}%)</Text>
@@ -665,33 +660,16 @@ const InvoicePDF = ({ data }: InvoicePDFProps) => {
                 </View>
               )}
 
-              <View style={styles.totalRow}>
-                <Text>{copy.taxableValue}</Text>
-                <Text>{formatCurrency(data.taxableValue)}</Text>
-              </View>
-
-              <View style={styles.totalRow}>
-                <Text>CGST</Text>
-                <Text>{formatCurrency(data.cgstAmount)}</Text>
-              </View>
-
-              <View style={styles.totalRow}>
-                <Text>SGST</Text>
-                <Text>{formatCurrency(data.sgstAmount)}</Text>
-              </View>
-
               <View style={[styles.totalRow, styles.grandTotal]}>
                 <Text>{copy.netTotal}</Text>
-                <Text>{formatCurrency(data.total)}</Text>
+                <Text>{formatCurrency(data.taxableValue)}</Text>
               </View>
             </View>
           </View>
 
           <View style={styles.footer}>
             <View style={styles.declaration}>
-              {copy.declarationLines.map((line) => (
-                <Text key={line}>{line}</Text>
-              ))}
+              <Text>{copy.declarationLines.join(" | ")}</Text>
             </View>
 
             <View style={styles.signatureWrap}>

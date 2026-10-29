@@ -293,7 +293,7 @@ const Inventory = () => {
       )}
 
       {/* Add / Edit form */}
-      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface pb-6 md:pb-6 hover:shadow-lg transition-shadow duration-300">
+      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface hover:shadow-lg transition-shadow duration-300">
         <div className="flex items-center gap-2 mb-3">
           <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
             <Plus className="w-4 h-4" />
@@ -302,7 +302,7 @@ const Inventory = () => {
             {isEditing ? "Edit Product" : "Add / Restock Product"}
           </h3>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5">
           <Field label="Product Name">
             <Input
               required
@@ -441,6 +441,7 @@ const Inventory = () => {
               )}
               <Button
                 onClick={submit}
+                style={{ zoom: 0.8 }}
                 className="w-full md:w-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold active:scale-95 transition-all duration-200"
               >
                 {isEditing ? (
@@ -459,7 +460,7 @@ const Inventory = () => {
       <section className="rounded-2xl bg-card border border-border shadow-card overflow-hidden mt-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 md:px-6 py-3 border-b border-border">
           <div className="flex items-center gap-2">
-            <Package className="w-4 h-4 text-primary" />
+            <Package className="w-6 h-6 text-primary" />
             <h3 className="font-semibold">Stock Ledger</h3>
           </div>
           <div className="relative w-full sm:w-72">
@@ -468,7 +469,7 @@ const Inventory = () => {
               value={search}
               onChange={(e) => setInventoryDraft({ search: e.target.value })}
               placeholder="Search id or product…"
-              className="pl-9 h-8"
+              className="pl-9 h-[25.6px]"
             />
           </div>
         </div>

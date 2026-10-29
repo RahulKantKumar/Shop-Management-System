@@ -10,6 +10,8 @@
 
 @layer base {
   :root {
+    --control-height: 35.2px;
+
     /* Surfaces */
     --background: 40 30% 97%;
     --foreground: 220 20% 12%;
@@ -147,6 +149,14 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv11", "ss01";
+  }
+
+  #root {
+    width: 100%;
+    height: 100vh;
+    margin: 0;
+    padding: 0;
+    text-align: left;
   }
 
   h1,

@@ -14,7 +14,6 @@ import {
   Square,
   X,
 } from "lucide-react";
-import logo from "@/assets/logo.png";
 import type { InventoryItem } from "@/database/types";
 import { getInventory, inventoryQueryKey } from "@/services/inventory";
 import {
@@ -61,27 +60,10 @@ export const TopBar = () => {
   const electron = window.electronAPI;
 
   return (
-    <header className="h-16 shrink-0 gradient-header border-b border-primary/30 shadow-elegant relative z-30">
-      <div className="absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-transparent via-primary to-transparent shadow-[0_0_12px_2px_hsl(var(--primary)/0.3)]" />
+    <header className="h-[68px] shrink-0 bg-card/90 border-b border-border relative z-30">
 
-      <div className="h-full px-2 md:px-3 flex items-center justify-between relative">
-        {/* Left Logo */}
-        <div className="flex items-center min-w-[180px]">
-          <img
-            src={logo}
-            alt="Dev Electricals"
-            width={44}
-            height={44}
-            className="w-10 h-10 md:w-12 md:h-12 object-contain drop-shadow-[0_0_12px_hsl(var(--primary)/0.35)] hover:scale-105 transition-transform duration-300"
-          />
-        </div>
-
-        {/* Center Title */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none">
-          <h1 className="text-2xl font-bold text-primary tracking-tight font-[Space_Grotesk] drop-shadow-[0_0_12px_hsl(var(--primary)/0.25)] whitespace-nowrap [text-shadow:0_0_20px_hsl(var(--primary)/0.3)]">
-            DEV ELECTRICALS
-          </h1>
-        </div>
+      <div className="h-full px-2 md:px-3 flex items-center justify-end relative">
+        {/* Search is temporarily hidden while the global search flow is being finalized. */}
 
         {/* Right Side */}
         <div className="flex items-center gap-2">
@@ -90,12 +72,12 @@ export const TopBar = () => {
               <button
                 type="button"
                 aria-label={notificationLabel}
-                className="relative w-10 h-10 rounded-full bg-white/10 border border-white/15 text-white/85 hover:text-primary hover:border-primary/45 hover:bg-primary/10 hover:rotate-12 data-[state=open]:text-primary data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 transition-all duration-300 flex items-center justify-center"
+                className="relative w-10 h-10 rounded-full bg-background border border-border text-foreground/75 hover:text-primary hover:border-primary/45 hover:bg-primary/10 data-[state=open]:text-primary data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 transition-all duration-300 flex items-center justify-center"
               >
                 <Bell className="w-4 h-4" />
 
                 {notificationCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center ring-2 ring-[hsl(220_18%_15%)] animate-bounce">
+                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center ring-2 ring-card">
                     {notificationCount > 99 ? "99+" : notificationCount}
                   </span>
                 )}
@@ -167,10 +149,10 @@ export const TopBar = () => {
               className="
       h-10 w-10
       rounded-full
-      bg-white/10
-      border border-white/15
+      bg-background
+      border border-border
       flex items-center justify-center
-      text-white/80
+      text-foreground/75
       hover:text-primary
       hover:bg-primary/10
       hover:border-primary/40
@@ -182,12 +164,12 @@ export const TopBar = () => {
             </button>
 
             {/* Separator */}
-            <div className="h-5 w-px bg-border/40 mx-1" />
+                <div className="h-5 w-px bg-border mx-1" />
 
             {/* Window Controls */}
             <div className="flex items-center gap-0.5">
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-white/70 hover:bg-emerald-500/20 hover:text-emerald-400 transition-all duration-200"
+                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200"
                 aria-label="Minimize"
                 onClick={() => electron?.minimize()}
               >
@@ -195,7 +177,7 @@ export const TopBar = () => {
               </button>
 
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-white/70 hover:bg-blue-500/20 hover:text-blue-400 transition-all duration-200"
+                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200"
                 aria-label="Maximize"
                 onClick={() => electron?.maximize()}
               >
@@ -203,7 +185,7 @@ export const TopBar = () => {
               </button>
 
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-white/70 hover:bg-red-500/20 hover:text-red-400 transition-all duration-200"
+                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-200"
                 aria-label="Close"
                 onClick={() => electron?.close()}
               >

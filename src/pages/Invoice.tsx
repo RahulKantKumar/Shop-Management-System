@@ -58,6 +58,7 @@ const Invoices = () => {
   const setLastSavedInvoice = useStore((state) => state.setLastSavedInvoice);
   const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showIndexDropdown, setShowIndexDropdown] = useState(false);
   const [errors, setErrors] = useState<{
     customer?: boolean;
     mobile?: boolean;
@@ -96,23 +97,19 @@ const Invoices = () => {
     return undefined;
   }, [inventory, query, productIndex]);
 
-  const subtotal = items.reduce((s, i) => s + i.rate * i.qty, 0);
+  const getLineBaseAmount = (item: BillItem) =>
+    (item.rate * item.qty) / (1 + item.gstRate / 100);
+
+  const grossTotal = items.reduce((sum, item) => sum + item.rate * item.qty, 0);
   const discountPct = Math.max(0, Math.min(100, Number(discount) || 0));
-  const discountAmt = (subtotal * discountPct) / 100;
-  const taxableValue = Math.max(0, subtotal - discountAmt);
-  const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
-
-  const getLineInclusiveTotal = (item: BillItem) =>
-    item.rate * item.qty * discountMultiplier;
-
-  const getLineTaxableAmount = (item: BillItem) =>
-    getLineInclusiveTotal(item) / (1 + item.gstRate / 100);
+  const discountAmt = (grossTotal * discountPct) / 100;
+  const taxableValue = Math.max(0, grossTotal - discountAmt);
 
   const getLineCgstAmount = (item: BillItem) =>
-    (getLineInclusiveTotal(item) - getLineTaxableAmount(item)) / 2;
+    (getLineBaseAmount(item) * (item.gstRate / 2)) / 100;
 
   const getLineSgstAmount = (item: BillItem) =>
-    (getLineInclusiveTotal(item) - getLineTaxableAmount(item)) / 2;
+    (getLineBaseAmount(item) * (item.gstRate / 2)) / 100;
 
   const cgstAmount = items.reduce(
     (sum, item) => sum + getLineCgstAmount(item),
@@ -143,6 +140,12 @@ const Invoices = () => {
     ? inventory
     : inventory.filter((item) =>
         item.name.toLowerCase().includes(query.toLowerCase())
+      );
+  const isExactIndexSelected = selectedItem && productIndex === selectedItem.id;
+  const filteredByIndex = isExactIndexSelected
+    ? inventory
+    : inventory.filter((item) =>
+        item.id.toLowerCase().includes(productIndex.trim().toLowerCase())
       );
 
   const resetForm = () => {
@@ -274,7 +277,7 @@ const Invoices = () => {
         address: address.trim(),
         paymentMode,
         items,
-        subtotal: taxableValue,
+        subtotal: grossTotal,
         discountPct,
         discountAmount: discountAmt,
         taxableValue,
@@ -527,20 +530,64 @@ const Invoices = () => {
               </Field>
 
               <Field label="Product Index" icon={<Hash className="w-4 h-4" />}>
-                <Input
-                  value={productIndex}
-                  onChange={(e) => {
-                    setInvoiceDraft({
-                      productIndex: e.target.value,
-                      selectedId: null,
-                    });
-                    if (errors.product) {
-                      setErrors((prev) => ({ ...prev, product: false }));
+                <div className="relative w-full">
+                  <Input
+                    value={productIndex}
+                    onChange={(e) => {
+                      setInvoiceDraft({
+                        productIndex: e.target.value,
+                        selectedId: null,
+                      });
+                      setShowIndexDropdown(true);
+                      if (errors.product) {
+                        setErrors((prev) => ({ ...prev, product: false }));
+                      }
+                    }}
+                    onFocus={() => setShowIndexDropdown(true)}
+                    onClick={() => setShowIndexDropdown(true)}
+                    onBlur={() =>
+                      setTimeout(() => setShowIndexDropdown(false), 150)
                     }
-                  }}
-                  placeholder="e.g. DE-001"
-                  error={errors.product}
-                />
+                    placeholder="e.g. DE-001"
+                    error={errors.product}
+                  />
+
+                  {showIndexDropdown && filteredByIndex.length > 0 && (
+                    <div className="absolute top-full left-0 w-full z-50 bg-card border border-border border-t-0 rounded-t-sm rounded-b-lg shadow-lg max-h-48 overflow-auto scrollbar-hide">
+                      {filteredByIndex.map((item) => {
+                        const isSelected = item.id === selectedId;
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setInvoiceDraft({
+                                query: item.name,
+                                productIndex: item.id,
+                                selectedId: item.id,
+                              });
+                              setShowIndexDropdown(false);
+                              if (errors.product) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  product: false,
+                                }));
+                              }
+                            }}
+                            className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
+                              isSelected
+                                ? "bg-primary text-primary-foreground font-medium"
+                                : "hover:bg-primary/10"
+                            }`}
+                          >
+                            {item.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </Field>
             </div>
 
@@ -567,6 +614,7 @@ const Invoices = () => {
 
               <Button
                 onClick={addItem}
+                style={{ zoom: 0.8 }}
                 className="w-full md:w-auto md:ml-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
               >
                 <Plus className="w-4 h-4 mr-1" /> Add
@@ -618,7 +666,7 @@ const Invoices = () => {
                 const item = row;
                 const lineCgst = item ? getLineCgstAmount(item) : 0;
                 const lineSgst = item ? getLineSgstAmount(item) : 0;
-                const lineTotal = item ? getLineInclusiveTotal(item) : 0;
+                const lineTotal = item ? item.rate * item.qty : 0;
 
                 return (
                   <tr
@@ -668,7 +716,7 @@ const Invoices = () => {
       </section>
 
       <section className="mt-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
+        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Discount (%)
           </Label>
@@ -678,7 +726,7 @@ const Invoices = () => {
             onChange={(e) => setInvoiceDraft({ discount: e.target.value })}
             placeholder="0"
             inputMode="numeric"
-            className="w-20 h-9 text-sm"
+            className="w-20 h-[28.8px] text-sm"
           />
 
           <span className="text-sm text-muted-foreground whitespace-nowrap">
@@ -695,7 +743,7 @@ const Invoices = () => {
             value={paymentMode}
             onValueChange={(value) => setInvoiceDraft({ paymentMode: value })}
           >
-            <SelectTrigger className="w-28 h-9 text-sm">
+            <SelectTrigger className="w-28 h-[28.8px] text-sm">
               <SelectValue placeholder="UPI" />
             </SelectTrigger>
             <SelectContent>
@@ -706,20 +754,20 @@ const Invoices = () => {
           </Select>
         </div>
 
-        <div className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
+        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
           <div className="absolute -top-6 -right-6 w-24 h-24 bg-primary/20 blur-2xl rounded-full" />
 
           <div className="relative flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 xl:gap-8">
             <div className="grid grid-cols-2 gap-4 sm:flex sm:items-center sm:gap-7 flex-1 min-w-0">
               <div className="min-w-0 sm:min-w-[140px]">
-                <p className="text-xs uppercase opacity-70">Subtotal</p>
+                <p className="text-xs uppercase opacity-70">Total (incl. GST)</p>
                 <p className="text-base font-semibold tabular-nums whitespace-nowrap">
-                  ₹{subtotal.toFixed(2)}
+                  ₹{grossTotal.toFixed(2)}
                 </p>
               </div>
 
               <div className="min-w-0 sm:min-w-[160px]">
-                <p className="text-xs uppercase opacity-70">Total</p>
+                <p className="text-xs uppercase opacity-70">Payable</p>
                 <p className="text-xl font-bold text-primary tabular-nums font-[Space_Grotesk] whitespace-nowrap leading-none">
                   ₹{total.toFixed(2)}
                 </p>
@@ -751,7 +799,7 @@ const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
   return (
     <div
       className={cn(
-        "min-h-10 text-xs flex items-center justify-between gap-3 rounded-lg px-3 py-2",
+        "min-h-[var(--control-height)] text-xs flex items-center justify-between gap-3 rounded-lg px-3 py-1.5",
         low
           ? "bg-destructive/10 text-destructive"
           : "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"

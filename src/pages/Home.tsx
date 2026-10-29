@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import {
@@ -10,6 +10,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import type { Bill } from "@/database/types";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -35,8 +42,14 @@ import {
   CloudUpload,
   CloudAlert,
   Search,
+  ShoppingCart,
+  Coins,
+  BarChart3,
+  PieChart,
+  FilePlus2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useStore } from "@/store/useStore";
 
 const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 
@@ -60,9 +73,15 @@ type LegacyBill = Bill & {
 };
 
 const Home = () => {
+  const navigate = useNavigate();
+  const setBillingDraft = useStore((state) => state.setBillingDraft);
+  const resetBillingDraft = useStore((state) => state.resetBillingDraft);
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [billSearch, setBillSearch] = useState("");
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [trendPeriod, setTrendPeriod] = useState<
+    "daily" | "weekly" | "quarter"
+  >("daily");
   const { data: inventory = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
@@ -194,9 +213,9 @@ const Home = () => {
       return { label, start, end, revenue: 0, profit: 0 };
     });
 
-    const weekly = Array.from({ length: 6 }, (_, index) => {
+    const weekly = Array.from({ length: 14 }, (_, index) => {
       const start = new Date(now);
-      start.setDate(now.getDate() - (5 - index) * 7);
+      start.setDate(now.getDate() - (13 - index) * 7);
       start.setHours(0, 0, 0, 0);
       const end = new Date(start);
       end.setDate(start.getDate() + 7);
@@ -329,7 +348,7 @@ const Home = () => {
 
   const visibleBills = useMemo(() => {
     const query = billSearch.trim().toLowerCase();
-    const compactQuery = query.replace(/[₹,\s]/g, "");
+    const compactQuery = query.replace(/[\u20B9,\s]/g, "");
 
     if (!query) {
       return recentBills.slice(0, 10);
@@ -348,7 +367,7 @@ const Home = () => {
         .filter((value) => value !== undefined && value !== null)
         .join(" ")
         .toLowerCase();
-      const compactSearchableText = searchableText.replace(/[₹,\s]/g, "");
+      const compactSearchableText = searchableText.replace(/[\u20B9,\s]/g, "");
 
       return (
         searchableText.includes(query) ||
@@ -359,7 +378,7 @@ const Home = () => {
 
   const visibleInvoices = useMemo(() => {
     const query = invoiceSearch.trim().toLowerCase();
-    const compactQuery = query.replace(/[₹,\s]/g, "");
+    const compactQuery = query.replace(/[\u20B9,\s]/g, "");
 
     if (!query) {
       return recentInvoices.slice(0, 10);
@@ -378,7 +397,7 @@ const Home = () => {
         .filter((value) => value !== undefined && value !== null)
         .join(" ")
         .toLowerCase();
-      const compactSearchableText = searchableText.replace(/[₹,\s]/g, "");
+      const compactSearchableText = searchableText.replace(/[\u20B9,\s]/g, "");
 
       return (
         searchableText.includes(query) ||
@@ -388,11 +407,104 @@ const Home = () => {
   }, [invoiceSearch, recentInvoices]);
   const isSearchingBills = billSearch.trim().length > 0;
   const isSearchingInvoices = invoiceSearch.trim().length > 0;
+  const convertInvoiceToBill = (invoice: Bill) => {
+    const data = invoice.invoiceData;
+    if (!data?.items?.length) {
+      toast.error("This invoice does not have item details to convert.");
+      return;
+    }
+
+    resetBillingDraft();
+    setBillingDraft({
+      customer: data.customerName || invoice.customer,
+      mobile: data.phone || "",
+      email: data.email || invoice.email || "",
+      address: data.address || invoice.address || "",
+      items: data.items.map((item) => ({ ...item })),
+      discount: data.discountPct ? String(data.discountPct) : "",
+      paymentMode: data.paymentMode || "UPI",
+      productIndex: "",
+      qty: "",
+      query: "",
+      selectedId: null,
+    });
+    navigate("/billing");
+  };
+  const previousDay = salesTrend.daily[salesTrend.daily.length - 2];
+  const previousMonth = salesTrend.monthly[salesTrend.monthly.length - 2];
+  const percentChange = (current: number, previous: number) =>
+    previous > 0 ? Math.round(((current - previous) / previous) * 100) : 0;
+  const metricTiles = [
+    {
+      label: "Today's Sales",
+      value: revenueSum,
+      icon: ShoppingCart,
+      change: percentChange(revenueSum, previousDay?.revenue ?? 0),
+      period: "vs. yesterday",
+      bars: salesTrend.daily.map((point) => point.revenue),
+    },
+    {
+      label: "Today's Profit",
+      value: todaysProfit,
+      icon: Coins,
+      change: percentChange(todaysProfit, previousDay?.profit ?? 0),
+      period: "vs. yesterday",
+      bars: salesTrend.daily.map((point) => point.profit),
+    },
+    {
+      label: "Monthly Sales",
+      value: monthlyRevenueSum,
+      icon: BarChart3,
+      change: percentChange(monthlyRevenueSum, previousMonth?.revenue ?? 0),
+      period: "vs. last month",
+      bars: salesTrend.monthly.map((point) => point.revenue),
+    },
+    {
+      label: "Monthly Profit",
+      value: monthlyProfit,
+      icon: PieChart,
+      change: percentChange(monthlyProfit, previousMonth?.profit ?? 0),
+      period: "vs. last month",
+      bars: salesTrend.monthly.map((point) => point.profit),
+    },
+  ];
+  const trendPoints =
+    trendPeriod === "daily"
+      ? salesTrend.daily
+      : trendPeriod === "weekly"
+        ? salesTrend.weekly.slice(-7)
+        : salesTrend.weekly.slice(-14);
+  const trendMax = Math.max(...trendPoints.map((point) => point.revenue), 1);
+  const yAxisStep = trendPeriod === "daily" ? 5000 : 50000;
+  const minimumChartRange = trendPeriod === "daily" ? 30000 : 300000;
+  const chartMax = Math.max(
+    minimumChartRange,
+    Math.ceil(trendMax / yAxisStep) * yAxisStep
+  );
+  const yAxisTickCount = chartMax / yAxisStep;
+  const chartCoords = (key: "revenue" | "profit") =>
+    trendPoints.map((point, index) => ({
+      x: 48 + index * (640 / Math.max(1, trendPoints.length - 1)),
+      y: 176 - (point[key] / chartMax) * 150,
+    }));
+  const linePath = (coords: { x: number; y: number }[]) =>
+    coords.reduce((path, point, index) => {
+      if (index === 0) return `M ${point.x} ${point.y}`;
+      const previous = coords[index - 1];
+      const controlX = (previous.x + point.x) / 2;
+      return `${path} C ${controlX} ${previous.y}, ${controlX} ${point.y}, ${point.x} ${point.y}`;
+    }, "");
+  const revenueCoords = chartCoords("revenue");
+  const profitCoords = chartCoords("profit");
+  const revenuePath = linePath(revenueCoords);
+  const profitPath = linePath(profitCoords);
+  const revenueArea = `${revenuePath} L ${revenueCoords[revenueCoords.length - 1]?.x ?? 688} 176 L ${revenueCoords[0]?.x ?? 48} 176 Z`;
+  const profitArea = `${profitPath} L ${profitCoords[profitCoords.length - 1]?.x ?? 688} 176 L ${profitCoords[0]?.x ?? 48} 176 Z`;
 
   return (
     <AppShell
       title="Welcome back!"
-      subtitle="Quick snapshot of your shop. Jump into Billing or Inventory."
+      subtitle="Here's a quick overview of your shop performance."
       actions={
         <BackupAction
           status={backupStatus}
@@ -404,165 +516,66 @@ const Home = () => {
       }
     >
       {/* Business snapshot */}
-      <section className="relative overflow-hidden rounded-3xl bg-secondary text-secondary-foreground p-6 md:p-7 shadow-elegant">
-        <div className="absolute -top-28 -right-24 h-72 w-72 rounded-full bg-primary/15 blur-3xl" />
-        <div className="absolute bottom-0 left-0 h-44 w-44 rounded-full bg-primary/5 blur-3xl" />
-
-        <div
-          className="absolute inset-0 opacity-[0.035]"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 1px 1px, hsl(var(--primary)) 1px, transparent 0)",
-            backgroundSize: "24px 24px",
-          }}
-        />
-
-        <div className="absolute inset-0 bg-gradient-to-r from-primary/[0.035] via-transparent to-transparent" />
-
-        <div className="relative">
-          <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary backdrop-blur-sm">
-            <Zap className="h-3.5 w-3.5" />
-            Business Overview
-          </div>
-
-          <h2 className="mt-4 text-3xl md:text-[2.4rem] font-bold tracking-tight leading-tight font-[Space_Grotesk]">
-            Your business,
-            <span className="text-primary"> at a glance.</span>
-          </h2>
-
-          <p className="mt-4 max-w-3xl text-base leading-7 text-secondary-foreground/75">
-            Monitor sales, profitability and overall business performance from a
-            single dashboard designed to help you make faster, smarter decisions
-            every day.
-          </p>
-
-          <div className="mt-6 grid gap-3 md:grid-cols-4">
-            {[
-              { label: "Today's Profit", value: todaysProfit },
-              { label: "Today's Sales", value: revenueSum },
-              { label: "Monthly Profit", value: monthlyProfit },
-              { label: "Monthly Sales", value: monthlyRevenueSum },
-            ].map((stat) => (
-              <div
-                key={stat.label}
-                className="group h-full rounded-2xl border border-white/10 border-t-primary/40 bg-white/[0.035] px-5 py-3.5 transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/30 hover:bg-white/[0.055] hover:shadow-lg"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="h-2 w-2 rounded-full bg-primary" />
-                  <p className="text-[10px] font-medium uppercase tracking-[0.22em] text-secondary-foreground/55">
-                    {stat.label}
-                  </p>
+      <section className="relative">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {metricTiles.map((stat) => {
+            const maxBar = Math.max(...stat.bars, 1);
+            const isPositive = stat.change >= 0;
+            return (
+              <div key={stat.label} className="group relative flex min-h-[104px] items-start gap-3 overflow-hidden rounded-xl border border-border/80 bg-card px-3.5 py-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-elegant">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 transition-transform duration-200 group-hover:scale-105">
+                  <stat.icon className="h-[18px] w-[18px]" strokeWidth={2.4} />
                 </div>
-                <p className="mt-2 text-[1.85rem] font-semibold tracking-tight leading-none">
-                  ₹
-                  {stat.value.toLocaleString("en-IN", {
-                    maximumFractionDigits: 0,
-                  })}
-                </p>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="truncate text-[9px] font-semibold uppercase tracking-[0.11em] text-muted-foreground">{stat.label}</p>
+                  <p className="mt-1 text-xl font-bold leading-none tracking-tight text-foreground">{"₹"}{stat.value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</p>
+                  <div className="mt-2 flex items-center gap-1 whitespace-nowrap text-[10px]">
+                    <ArrowUpRight className={cn("h-3 w-3", isPositive ? "text-emerald-600" : "rotate-90 text-rose-600")} />
+                    <span className={cn("font-semibold", isPositive ? "text-emerald-600" : "text-rose-600")}>{isPositive ? "+" : ""}{stat.change}%</span>
+                    <span className="text-muted-foreground">{stat.period}</span>
+                  </div>
+                </div>
+                <div aria-hidden="true" className="absolute bottom-2.5 right-3 flex h-8 items-end gap-[3px] opacity-80">
+                  {stat.bars.slice(-6).map((bar, index) => <span key={`${stat.label}-${index}`} className="w-[4px] rounded-t-full bg-primary/55 transition-colors group-hover:bg-primary" style={{ height: `${Math.max(4, (bar / maxBar) * 30)}px` }} />)}
+                </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </div>
       </section>
-
       {/* Analytics */}
       <section className="mt-6 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-                Sales trend
-              </p>
-              <h3 className="mt-1 font-semibold">
-                Daily, weekly & monthly performance
-              </h3>
+        <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card md:p-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-lg bg-primary/15 text-amber-700"><BarChart3 className="h-5 w-5" /></span>
+              <div><h3 className="text-base font-bold">Sales &amp; Profit Trend</h3><p className="mt-0.5 text-xs text-muted-foreground">Daily sales and profit for the selected period</p></div>
             </div>
-            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-semibold text-primary">
-              Growth insights
-            </span>
+            <div className="flex flex-col items-end gap-1.5">
+              <Select value={trendPeriod} onValueChange={(value) => setTrendPeriod(value as typeof trendPeriod)}>
+                <SelectTrigger aria-label="Sales trend period" className="h-8 w-[120px] rounded-lg border-border/80 bg-background px-2.5 text-xs shadow-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="min-w-[120px] p-1">
+                  <SelectItem value="daily" className="h-7 pl-2 pr-2 text-xs data-[state=checked]:bg-primary/10 data-[state=checked]:text-foreground [&>span:first-child]:hidden">Last 7 days</SelectItem>
+                  <SelectItem value="weekly" className="h-7 pl-2 pr-2 text-xs data-[state=checked]:bg-primary/10 data-[state=checked]:text-foreground [&>span:first-child]:hidden">Last 7 weeks</SelectItem>
+                  <SelectItem value="quarter" className="h-7 pl-2 pr-2 text-xs data-[state=checked]:bg-primary/10 data-[state=checked]:text-foreground [&>span:first-child]:hidden">Last Quarter</SelectItem>
+                </SelectContent>
+              </Select>
+              <div className="flex items-center gap-4 text-[10px] text-muted-foreground"><span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Sales (₹)</span><span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-600" />Profit (₹)</span></div>
+            </div>
           </div>
-
-          <div className="mt-4 grid gap-3 md:grid-cols-3">
-            {[
-              {
-                label: "Daily",
-                revenue:
-                  salesTrend.daily[salesTrend.daily.length - 1]?.revenue ?? 0,
-                profit:
-                  salesTrend.daily[salesTrend.daily.length - 1]?.profit ?? 0,
-              },
-              {
-                label: "Weekly",
-                revenue:
-                  salesTrend.weekly[salesTrend.weekly.length - 1]?.revenue ?? 0,
-                profit:
-                  salesTrend.weekly[salesTrend.weekly.length - 1]?.profit ?? 0,
-              },
-              {
-                label: "Monthly",
-                revenue:
-                  salesTrend.monthly[salesTrend.monthly.length - 1]?.revenue ??
-                  0,
-                profit:
-                  salesTrend.monthly[salesTrend.monthly.length - 1]?.profit ??
-                  0,
-              },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl border border-border/70 bg-background/60 p-3"
-              >
-                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                  {item.label}
-                </p>
-                <p className="mt-2 text-lg font-semibold text-foreground">
-                  ₹
-                  {item.revenue.toLocaleString("en-IN", {
-                    maximumFractionDigits: 0,
-                  })}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Profit ₹
-                  {item.profit.toLocaleString("en-IN", {
-                    maximumFractionDigits: 0,
-                  })}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 rounded-xl border border-border/70 bg-background/60 p-3">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Revenue last 7 days</span>
-              <span>Busy days vs slow days</span>
-            </div>
-            <div className="mt-3 flex h-24 items-end gap-2">
-              {salesTrend.daily.map((point) => {
-                const max = Math.max(
-                  ...salesTrend.daily.map((item) => item.revenue),
-                  1
-                );
-                const height = Math.max(14, (point.revenue / max) * 100);
-
-                return (
-                  <div
-                    key={point.label}
-                    className="flex flex-1 flex-col items-center gap-2"
-                  >
-                    <div
-                      className="w-full rounded-t-full bg-gradient-to-t from-primary to-primary/40"
-                      style={{ height: `${height}%` }}
-                    />
-                    <span className="text-[10px] text-muted-foreground">
-                      {point.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="mt-3 overflow-hidden">
+            <svg viewBox="0 0 720 205" preserveAspectRatio="none" role="img" aria-label="Daily sales and profit trend over the last seven days" className="h-[190px] w-full overflow-visible">
+              <defs><linearGradient id="salesAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#f5b400" stopOpacity=".24" /><stop offset="100%" stopColor="#f5b400" stopOpacity=".025" /></linearGradient><linearGradient id="profitAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#16a34a" stopOpacity=".2" /><stop offset="100%" stopColor="#16a34a" stopOpacity=".035" /></linearGradient></defs>
+              {Array.from({ length: yAxisTickCount + 1 }, (_, tick) => { const y=176-(tick/yAxisTickCount)*150; const value=yAxisStep*tick; const formatted=value>=1000?`${Number((value/1000).toFixed(1))}K`.replace('.0K','K'):`${Math.round(value)}`; return <g key={tick}><line x1="48" x2="690" y1={y} y2={y} stroke="hsl(var(--border))" strokeOpacity=".65" strokeDasharray={tick===0?undefined:"2 3"}/><text x="39" y={y+3} textAnchor="end" className="fill-muted-foreground" fontSize="10">{formatted}</text></g>; })}
+              {trendPoints.map((point,index)=><line key={`grid-${point.label}`} x1={48+index*(640/Math.max(1,trendPoints.length-1))} x2={48+index*(640/Math.max(1,trendPoints.length-1))} y1="26" y2="176" stroke="hsl(var(--border))" strokeOpacity=".38"/>)}
+              <path d={revenueArea} fill="url(#salesAreaFill)"/><path d={profitArea} fill="url(#profitAreaFill)"/><path d={revenuePath} fill="none" stroke="#f2a900" strokeWidth="2.4" strokeLinecap="round"/><path d={profitPath} fill="none" stroke="#16a34a" strokeWidth="2.2" strokeLinecap="round"/>
+              {revenueCoords.map((point,index)=><circle key={`sales-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#f2a900" stroke="white" strokeWidth="1.5"/>)}{profitCoords.map((point,index)=><circle key={`profit-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#16a34a" stroke="white" strokeWidth="1.5"/>)}
+            </svg>
+            <div className="-mt-1 grid pl-[6.7%] pr-[2.5%] text-center" style={{ gridTemplateColumns: `repeat(${trendPoints.length}, minmax(0, 1fr))` }}>{trendPoints.map((point)=><div key={`label-${point.label}`} className="min-w-0 text-[10px] leading-4 text-muted-foreground"><span className="block whitespace-nowrap">{point.start.toLocaleDateString("en-IN",{day:"2-digit",month:"short"})}</span><span className="block">{point.start.toLocaleDateString("en-IN",{weekday:"short"})}</span></div>)}</div>
           </div>
         </div>
-
         <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
           <div className="flex items-start justify-between gap-3 mb-3">
             <div>
@@ -584,7 +597,7 @@ const Home = () => {
             </div>
           ) : (
             // SCROLLBAR: matches shop-table-container used in the bills section below
-            <div className="flex flex-col gap-1 overflow-y-auto max-h-[205px] pr-0.5 shop-table-container">
+            <div className="flex flex-col gap-1 overflow-y-auto max-h-[256px] pr-0.5 shop-table-container">
               {topProducts.map((product, index) => (
                 <div
                   key={product.name}
@@ -647,7 +660,7 @@ const Home = () => {
                 value={billSearch}
                 onChange={(event) => setBillSearch(event.target.value)}
                 placeholder="Search name, mobile or amount..."
-                className="h-8 pl-9"
+                className="h-6 pl-9"
               />
             </div>
           </div>
@@ -719,7 +732,7 @@ const Home = () => {
                 value={invoiceSearch}
                 onChange={(event) => setInvoiceSearch(event.target.value)}
                 placeholder="Search name, mobile or amount..."
-                className="h-8 pl-9"
+                className="h-6 pl-9"
               />
             </div>
           </div>
@@ -739,29 +752,48 @@ const Home = () => {
 
                   return (
                     <li key={b.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedBill(b)}
-                        className="grid min-h-[3.5rem] w-full grid-cols-[1fr_auto] items-center gap-3 px-5 py-2 text-left hover:bg-primary/25 focus-visible:bg-primary/15 focus-visible:outline-none transition-smooth md:px-6"
-                        aria-label={`View invoice ${b.id} for ${b.customer}`}
-                      >
-                        <div className="min-w-0">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <p className="truncate font-semibold">{b.customer}</p>
-                            {phone && (
-                              <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
-                                {phone}
-                              </span>
-                            )}
+                      <div className="grid min-h-[3.5rem] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 pl-4 pr-2 py-2 transition-smooth hover:bg-primary/5 md:pl-6 md:pr-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBill(b)}
+                          className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-3 py-1 text-left focus-visible:outline-none"
+                          aria-label={`View invoice ${b.id} for ${b.customer}`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex min-w-0 items-center gap-2">
+                              <p className="truncate font-semibold">{b.customer}</p>
+                              {phone && (
+                                <span className="hidden shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-flex">
+                                  {phone}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {b.id} · {new Date(b.date).toLocaleString()}
+                            </p>
                           </div>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {b.id} · {new Date(b.date).toLocaleString()}
-                          </p>
-                        </div>
-                        <span className="font-bold tabular-nums">
-                          ₹{b.total.toFixed(2)}
-                        </span>
-                      </button>
+                          <span className="font-bold tabular-nums">
+                            ₹{b.total.toFixed(2)}
+                          </span>
+                        </button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={!b.invoiceData?.items?.length}
+                          onClick={() => convertInvoiceToBill(b)}
+                          className="group h-[22px] gap-1 rounded-md border-primary/60 bg-primary/25 px-1.5 text-[9px] font-semibold text-foreground shadow-sm transition-all duration-200 hover:border-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-45 sm:px-2"
+                          aria-label={`Create a bill from invoice ${b.id}`}
+                          title={
+                            b.invoiceData?.items?.length
+                              ? "Create a bill from this invoice"
+                              : "Invoice item details are unavailable"
+                          }
+                        >
+                          <FilePlus2 className="h-2.5 w-2.5 text-amber-800 transition-colors group-hover:text-primary-foreground" />
+                          <span className="hidden sm:inline">Create bill</span>
+                          <span className="sm:hidden">Bill</span>
+                        </Button>
+                      </div>
                     </li>
                   );
                 })}
@@ -781,7 +813,7 @@ const Home = () => {
       >
         <DialogContent className="flex h-[92vh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-12">
-            <DialogTitle>Bill {selectedBill?.id}</DialogTitle>
+            <DialogTitle>{selectedBill?.id}</DialogTitle>
             <DialogDescription>
               {selectedBill?.customer} · Customer bill preview
             </DialogDescription>
@@ -821,9 +853,8 @@ const Home = () => {
                 <div>
                   <p className="font-medium">Bill preview unavailable</p>
                   <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                    This bill was saved before PDF bill details were
-                    recorded. New bills can be viewed here in their shared
-                    bill format.
+                    This bill was saved before PDF bill details were recorded.
+                    New bills can be viewed here in their shared bill format.
                   </p>
                 </div>
               </div>
