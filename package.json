@@ -4,14 +4,17 @@
   "description": "Shop Management System",
   "author": "Rahul Kant Kumar",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "electron/main.cjs",
   "build": {
+    "appId": "com.develectricals.shopmanagement",
+    "forceCodeSigning": false,
     "directories": {
       "output": "release"
     },
-    "artifactName": "${productName} v${version}.${ext}",
+    "artifactName": "${productName}-Setup-${version}.${ext}",
+    "asar": true,
     "npmRebuild": true,
     "buildDependenciesFromSource": true,
     "asarUnpack": [
@@ -23,7 +26,24 @@
     ],
     "win": {
       "icon": "./public/assets/logoXl.ico",
-      "target": "nsis"
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Dev Electricals",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
     }
   },
   "scripts": {
@@ -35,7 +55,9 @@
     "start": "node server/index.mjs --serve-static",
     "build:web": "vite build",
     "build": "npm run build:web",
-    "build:electron": "npm run build:web && electron-builder",
+    "typecheck": "tsc -b --pretty false",
+    "build:electron": "npm run typecheck && npm run build:web && electron-builder --win nsis --x64 --publish never",
+    "release:win": "npm run lint && npm run build:electron",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
