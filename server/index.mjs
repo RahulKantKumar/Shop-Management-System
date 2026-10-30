@@ -285,7 +285,30 @@ const updateInventory = db.transaction((item, previousId) => {
   replaceInventory.run(item);
 });
 
-const recordBill = db.transaction((bill, stockItems) => {
+const recordBill = db.transaction((bill, fallbackStockItems = []) => {
+  // Use the immutable line-item snapshot as the source of truth so stock
+  // validation/consumption cannot drift from the bill that is saved.
+  const stockItems = Array.isArray(bill.invoiceData?.items)
+    ? bill.invoiceData.items.map((item) => {
+        const id = typeof item.id === "string" ? item.id.trim() : "";
+        const qty = Number(item.qty);
+
+        if (!id || !Number.isInteger(qty) || qty <= 0) {
+          const error = new Error("INVALID_BILL_ITEMS");
+          error.status = 400;
+          throw error;
+        }
+
+        return { id, qty };
+      })
+    : fallbackStockItems;
+
+  if (stockItems.length === 0) {
+    const error = new Error("BILL_ITEMS_REQUIRED");
+    error.status = 400;
+    throw error;
+  }
+
   const requestedById = new Map();
   for (const stockItem of stockItems) {
     requestedById.set(
@@ -853,14 +876,14 @@ const server = createServer(async (request, response) => {
 
     if (request.method === "POST" && url.pathname === "/api/bills") {
       const payload = await readJson(request);
-      const stockItems = Array.isArray(payload.stockItems)
+      const fallbackStockItems = Array.isArray(payload.stockItems)
         ? payload.stockItems.map((item) => ({
-            id: String(item.id),
-            qty: Math.max(0, Number(item.qty) || 0),
+            id: typeof item.id === "string" ? item.id.trim() : "",
+            qty: Number(item.qty),
           }))
         : [];
 
-      recordBill(validatedBill(payload.bill), stockItems);
+      recordBill(validatedBill(payload.bill), fallbackStockItems);
       saveCurrentInventoryMetricsSnapshot();
       sendJson(response, 201, { ok: true });
       return;
