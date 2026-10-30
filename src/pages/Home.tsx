@@ -1,5 +1,5 @@
 ﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import {
@@ -37,7 +37,6 @@ import {
   ReceiptText,
   ReceiptIndianRupee,
   ArrowUpRight,
-  Zap,
   RefreshCw,
   CloudUpload,
   CloudAlert,
@@ -54,6 +53,7 @@ import { useStore } from "@/store/useStore";
 const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 
 type LegacyBillLineItem = {
+  name?: string;
   quantity?: number;
   qty?: number;
   inventoryRate?: number;
@@ -79,9 +79,16 @@ const Home = () => {
   const [selectedBill, setSelectedBill] = useState<Bill | null>(null);
   const [billSearch, setBillSearch] = useState("");
   const [invoiceSearch, setInvoiceSearch] = useState("");
+  const [checkingInvoiceId, setCheckingInvoiceId] = useState<string | null>(null);
   const [trendPeriod, setTrendPeriod] = useState<
     "daily" | "weekly" | "quarter"
   >("daily");
+  const [hoveredTrendPoint, setHoveredTrendPoint] = useState<{
+    x: number;
+    y: number;
+    value: number;
+    color: string;
+  } | null>(null);
   const { data: inventory = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
@@ -407,11 +414,45 @@ const Home = () => {
   }, [invoiceSearch, recentInvoices]);
   const isSearchingBills = billSearch.trim().length > 0;
   const isSearchingInvoices = invoiceSearch.trim().length > 0;
-  const convertInvoiceToBill = (invoice: Bill) => {
+  const convertInvoiceToBill = async (invoice: Bill) => {
     const data = invoice.invoiceData;
     if (!data?.items?.length) {
       toast.error("This invoice does not have item details to convert.");
       return;
+    }
+
+    setCheckingInvoiceId(invoice.id);
+    let availableItems: typeof data.items = [];
+    try {
+      const currentInventory = await getInventory();
+      const inventoryIds = new Set(currentInventory.map((item) => item.id));
+      availableItems = data.items.filter((item) => {
+        const legacyItem = item as typeof item & LegacyBillLineItem;
+        const productId = legacyItem.productId ?? legacyItem.id ?? legacyItem.sku ?? legacyItem.barcode;
+        return Boolean(productId && inventoryIds.has(String(productId)));
+      });
+      const removedItems = data.items.filter((item) => !availableItems.includes(item));
+
+      const removedNames = removedItems.map((item) => {
+          const legacyItem = item as typeof item & LegacyBillLineItem;
+          const productId = legacyItem.productId ?? legacyItem.id ?? legacyItem.sku ?? legacyItem.barcode;
+          return legacyItem.name ?? (productId ? String(productId) : "Unknown product");
+        }).join(", ");
+
+      if (availableItems.length === 0) {
+        toast.error(`Cannot create a bill; these products are no longer in inventory: ${removedNames}.`);
+        return;
+      }
+
+      if (removedItems.length > 0) {
+        toast.warning(`Removed products no longer in inventory: ${removedNames}.`);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not verify invoice products against current inventory.");
+      return;
+    } finally {
+      setCheckingInvoiceId(null);
     }
 
     resetBillingDraft();
@@ -420,7 +461,7 @@ const Home = () => {
       mobile: data.phone || "",
       email: data.email || invoice.email || "",
       address: data.address || invoice.address || "",
-      items: data.items.map((item) => ({ ...item })),
+      items: availableItems.map((item) => ({ ...item })),
       discount: data.discountPct ? String(data.discountPct) : "",
       paymentMode: data.paymentMode || "UPI",
       productIndex: "",
@@ -566,12 +607,19 @@ const Home = () => {
             </div>
           </div>
           <div className="mt-3 overflow-hidden">
-            <svg viewBox="0 0 720 205" preserveAspectRatio="none" role="img" aria-label="Daily sales and profit trend over the last seven days" className="h-[190px] w-full overflow-visible">
+            <svg viewBox="0 0 720 205" preserveAspectRatio="none" role="img" aria-label="Daily sales and profit trend over the last seven days" className="h-[220px] w-full overflow-visible">
               <defs><linearGradient id="salesAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#f5b400" stopOpacity=".24" /><stop offset="100%" stopColor="#f5b400" stopOpacity=".025" /></linearGradient><linearGradient id="profitAreaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#16a34a" stopOpacity=".2" /><stop offset="100%" stopColor="#16a34a" stopOpacity=".035" /></linearGradient></defs>
               {Array.from({ length: yAxisTickCount + 1 }, (_, tick) => { const y=176-(tick/yAxisTickCount)*150; const value=yAxisStep*tick; const formatted=value>=1000?`${Number((value/1000).toFixed(1))}K`.replace('.0K','K'):`${Math.round(value)}`; return <g key={tick}><line x1="48" x2="690" y1={y} y2={y} stroke="hsl(var(--border))" strokeOpacity=".65" strokeDasharray={tick===0?undefined:"2 3"}/><text x="39" y={y+3} textAnchor="end" className="fill-muted-foreground" fontSize="10">{formatted}</text></g>; })}
               {trendPoints.map((point,index)=><line key={`grid-${point.label}`} x1={48+index*(640/Math.max(1,trendPoints.length-1))} x2={48+index*(640/Math.max(1,trendPoints.length-1))} y1="26" y2="176" stroke="hsl(var(--border))" strokeOpacity=".38"/>)}
               <path d={revenueArea} fill="url(#salesAreaFill)"/><path d={profitArea} fill="url(#profitAreaFill)"/><path d={revenuePath} fill="none" stroke="#f2a900" strokeWidth="2.4" strokeLinecap="round"/><path d={profitPath} fill="none" stroke="#16a34a" strokeWidth="2.2" strokeLinecap="round"/>
-              {revenueCoords.map((point,index)=><circle key={`sales-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#f2a900" stroke="white" strokeWidth="1.5"/>)}{profitCoords.map((point,index)=><circle key={`profit-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#16a34a" stroke="white" strokeWidth="1.5"/>)}
+              {revenueCoords.map((point,index)=><circle key={`sales-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#f2a900" stroke="white" strokeWidth="1.5" className="cursor-pointer" tabIndex={0} aria-label={`Sales: ₹${trendPoints[index].revenue.toLocaleString("en-IN")}`} onMouseEnter={() => setHoveredTrendPoint({ ...point, value: trendPoints[index].revenue, color: "#f2a900" })} onMouseLeave={() => setHoveredTrendPoint(null)} onFocus={() => setHoveredTrendPoint({ ...point, value: trendPoints[index].revenue, color: "#f2a900" })} onBlur={() => setHoveredTrendPoint(null)}/>)}{profitCoords.map((point,index)=><circle key={`profit-dot-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#16a34a" stroke="white" strokeWidth="1.5" className="cursor-pointer" tabIndex={0} aria-label={`Profit: ₹${trendPoints[index].profit.toLocaleString("en-IN")}`} onMouseEnter={() => setHoveredTrendPoint({ ...point, value: trendPoints[index].profit, color: "#16a34a" })} onMouseLeave={() => setHoveredTrendPoint(null)} onFocus={() => setHoveredTrendPoint({ ...point, value: trendPoints[index].profit, color: "#16a34a" })} onBlur={() => setHoveredTrendPoint(null)}/>)}
+              {hoveredTrendPoint && (() => {
+                const formattedValue = `₹${hoveredTrendPoint.value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+                const tooltipWidth = Math.max(28, formattedValue.length * 7 + 8);
+                const tooltipX = Math.max(0, Math.min(hoveredTrendPoint.x - tooltipWidth / 2, 720 - tooltipWidth));
+                const tooltipY = hoveredTrendPoint.y > 44 ? hoveredTrendPoint.y - 32 : hoveredTrendPoint.y + 12;
+                return <g pointerEvents="none"><rect x={tooltipX} y={tooltipY} width={tooltipWidth} height="24" rx="6" fill="hsl(var(--card))" stroke={hoveredTrendPoint.color} strokeOpacity=".35"/><text x={tooltipX + tooltipWidth / 2} y={tooltipY + 16} textAnchor="middle" fontSize="11" fontWeight="400" fill={hoveredTrendPoint.color}>{formattedValue}</text></g>;
+              })()}
             </svg>
             <div className="-mt-1 grid pl-[6.7%] pr-[2.5%] text-center" style={{ gridTemplateColumns: `repeat(${trendPoints.length}, minmax(0, 1fr))` }}>{trendPoints.map((point)=><div key={`label-${point.label}`} className="min-w-0 text-[10px] leading-4 text-muted-foreground"><span className="block whitespace-nowrap">{point.start.toLocaleDateString("en-IN",{day:"2-digit",month:"short"})}</span><span className="block">{point.start.toLocaleDateString("en-IN",{weekday:"short"})}</span></div>)}</div>
           </div>
@@ -642,7 +690,7 @@ const Home = () => {
         <div className="rounded-2xl bg-card border border-border shadow-card overflow-hidden">
           <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-primary">
+              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-amber-500">
                 <ReceiptIndianRupee className="h-8 w-8" />
               </span>
               <div>
@@ -714,7 +762,7 @@ const Home = () => {
         <div className="rounded-2xl bg-card border border-border shadow-card overflow-hidden">
           <div className="px-5 md:px-6 py-4 border-b border-border flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2">
-              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-primary">
+              <span className="mt-0.5 flex h-9 w-9 items-center justify-center text-amber-500">
                 <ReceiptText className="w-8 h-8" />
               </span>
               <div>
@@ -779,7 +827,7 @@ const Home = () => {
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={!b.invoiceData?.items?.length}
+                          disabled={!b.invoiceData?.items?.length || checkingInvoiceId !== null}
                           onClick={() => convertInvoiceToBill(b)}
                           className="group h-[22px] gap-1 rounded-md border-primary/60 bg-primary/25 px-1.5 text-[9px] font-semibold text-foreground shadow-sm transition-all duration-200 hover:border-primary hover:bg-primary hover:text-primary-foreground disabled:opacity-45 sm:px-2"
                           aria-label={`Create a bill from invoice ${b.id}`}
@@ -790,8 +838,8 @@ const Home = () => {
                           }
                         >
                           <FilePlus2 className="h-2.5 w-2.5 text-amber-800 transition-colors group-hover:text-primary-foreground" />
-                          <span className="hidden sm:inline">Create bill</span>
-                          <span className="sm:hidden">Bill</span>
+                          <span className="hidden sm:inline">{checkingInvoiceId === b.id ? "Checking..." : "Create bill"}</span>
+                          <span className="sm:hidden">{checkingInvoiceId === b.id ? "..." : "Bill"}</span>
                         </Button>
                       </div>
                     </li>
@@ -865,41 +913,6 @@ const Home = () => {
     </AppShell>
   );
 };
-
-const StatCard = ({
-  label,
-  value,
-  hint,
-  icon,
-  to,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  icon: React.ReactNode;
-  to: string;
-}) => (
-  <Link
-    to={to}
-    className="group relative overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-card transition-spring hover:-translate-y-0.5 hover:shadow-elegant md:p-5"
-  >
-    <div className="flex items-start gap-3">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-        {icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-          {label}
-        </p>
-        <p className="mt-1 text-2xl font-bold tabular-nums font-[Space_Grotesk]">
-          {value}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-      </div>
-    </div>
-    <ArrowUpRight className="absolute bottom-3 right-3 h-4 w-4 text-muted-foreground transition-spring group-hover:-translate-y-0.5 group-hover:rotate-12 group-hover:text-primary" />
-  </Link>
-);
 
 export default Home;
 

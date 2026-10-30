@@ -1,6 +1,6 @@
 import type { Bill } from "@/database/types";
 import { queryClient } from "@/lib/queryClient";
-import { inventoryQueryKey } from "./inventory";
+import { inventoryMetricsQueryKey, inventoryQueryKey } from "./inventory";
 import { apiRequest } from "./api";
 
 export const billsQueryKey = ["bills"] as const;
@@ -17,6 +17,7 @@ export async function saveBill(
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: billsQueryKey }),
     queryClient.invalidateQueries({ queryKey: inventoryQueryKey }),
+    queryClient.invalidateQueries({ queryKey: inventoryMetricsQueryKey }),
   ]);
 }
 

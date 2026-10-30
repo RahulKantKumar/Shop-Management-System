@@ -15,11 +15,13 @@ import {
   Pencil,
   Save,
   X,
+  Trash2,
+  RotateCcw,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { addInventoryItem, getInventory, inventoryQueryKey, updateInventoryItem } from "@/services/inventory";
+import { addInventoryItem, deleteInventoryItem, getInventory, getInventoryMetricsHistory, inventoryMetricsQueryKey, inventoryQueryKey, updateInventoryItem, type InventoryMetricsHistory } from "@/services/inventory";
 import type { InventoryItem } from "@/database/types";
 import { useStore } from "@/store/useStore";
 
@@ -30,6 +32,14 @@ const Inventory = () => {
   const { data: inventoryData = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
+    staleTime: 0,
+    retry: 5,
+    retryDelay: 1000,
+    refetchOnWindowFocus: true,
+  });
+  const { data: metricsHistory } = useQuery<InventoryMetricsHistory>({
+    queryKey: inventoryMetricsQueryKey,
+    queryFn: getInventoryMetricsHistory,
     staleTime: 0,
     retry: 5,
     retryDelay: 1000,
@@ -69,6 +79,13 @@ const Inventory = () => {
     (s, i) => s + i.inventoryRate * i.quantity,
     0
   );
+  const previousMonth = metricsHistory?.previousMonth;
+  const history = metricsHistory?.recentHistory ?? [];
+  const monthOverMonthChange = (current: number, previous?: number) => {
+    if (previous === undefined) return 0;
+    if (previous === 0) return current === 0 ? 0 : null;
+    return ((current - previous) / Math.abs(previous)) * 100;
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -106,6 +123,19 @@ const Inventory = () => {
       restockQuantity: String(item.restockQuantity),
     });
     setErrors({});
+  };
+
+  const deleteEditingItem = async () => {
+    if (!editingId) return;
+
+    try {
+      await deleteInventoryItem(editingId);
+      toast.success("Product deleted");
+      clearForm();
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not delete inventory item.");
+    }
   };
 
   const submit = async () => {
@@ -266,41 +296,65 @@ const Inventory = () => {
     >
       {/* Stats */}
       {showStats && (
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
+        <section className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
           <Stat
             label="SKUs"
             value={totalSkus.toString()}
+            detail="Products in catalog"
+            change={monthOverMonthChange(totalSkus, previousMonth?.totalSkus)}
+            history={history.map((snapshot) => snapshot.totalSkus)}
             icon={<Boxes className="w-4 h-4" />}
           />
           <Stat
             label="Units in stock"
             value={totalUnits.toLocaleString("en-IN")}
+            detail="Available across products"
+            change={monthOverMonthChange(totalUnits, previousMonth?.totalUnits)}
+            history={history.map((snapshot) => snapshot.totalUnits)}
             icon={<Package className="w-4 h-4" />}
           />
           <Stat
             label="Low stock"
             value={lowStock.toString()}
-            accent="warn"
+            detail="At or below restock level"
+            change={monthOverMonthChange(lowStock, previousMonth?.lowStock)}
+            history={history.map((snapshot) => snapshot.lowStock)}
+            accent={lowStock > 0 ? "warn" : "primary"}
             icon={<AlertTriangle className="w-4 h-4" />}
           />
           <Stat
             label="Inventory value"
+            detail="At current inventory rates"
+            change={monthOverMonthChange(inventoryValue, previousMonth?.inventoryValue)}
+            history={history.map((snapshot) => snapshot.inventoryValue)}
             value={`₹${inventoryValue.toLocaleString("en-IN")}`}
-            accent="primary"
-            icon={<TrendingUp className="w-4 h-4" />}
+            accent="value"
+            icon={<TrendingUp className="w-4 h-4" strokeWidth={2.6} />}
           />
         </section>
       )}
 
       {/* Add / Edit form */}
-      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface hover:shadow-lg transition-shadow duration-300">
-        <div className="flex items-center gap-2 mb-3">
-          <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-            <Plus className="w-4 h-4" />
-          </span>
-          <h3 className="font-semibold">
-            {isEditing ? "Edit Product" : "Add / Restock Product"}
-          </h3>
+      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10">
+              <Plus className="h-4 w-4" />
+            </span>
+            <h3 className="font-semibold">
+              {isEditing ? "Edit Product" : "Add / Restock Product"}
+            </h3>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={clearForm}
+            aria-label="Clear all product fields"
+            title="Clear all product fields"
+            className="h-8 shrink-0 rounded-full px-3"
+          >
+            <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Clear
+          </Button>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5">
           <Field label="Product Name">
@@ -432,17 +486,32 @@ const Inventory = () => {
               {isEditing && (
                 <Button
                   type="button"
+                  variant="destructive"
+                  onClick={deleteEditingItem}
+                  aria-label="Delete product"
+                  title="Delete product"
+                  className="h-[var(--control-height)] w-8 shrink-0 rounded-full px-0 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              )}
+              {isEditing && (
+                <Button
+                  type="button"
                   variant="outline"
                   onClick={clearForm}
-                  className="h-11 rounded-full px-4"
+                  aria-label="Cancel editing"
+                  title="Cancel"
+                  className="h-[var(--control-height)] rounded-full px-2 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <X className="w-4 h-4 mr-1" /> Cancel
                 </Button>
               )}
               <Button
                 onClick={submit}
-                style={{ zoom: 0.8 }}
-                className="w-full md:w-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold active:scale-95 transition-all duration-200"
+                aria-label={isEditing ? "Save product" : "Add product"}
+                title={isEditing ? "Save" : "Add"}
+                className="w-full md:w-auto h-[var(--control-height)] rounded-full px-4 gradient-primary text-primary-foreground hover:opacity-95 hover:-translate-y-0.5 hover:shadow-lg shadow-glow font-semibold active:scale-95 transition-all duration-200"
               >
                 {isEditing ? (
                   <Save className="w-4 h-4 mr-1" />
@@ -460,7 +529,7 @@ const Inventory = () => {
       <section className="rounded-2xl bg-card border border-border shadow-card overflow-hidden mt-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-5 md:px-6 py-3 border-b border-border">
           <div className="flex items-center gap-2">
-            <Package className="w-6 h-6 text-primary" />
+            <Package className="w-6 h-6 text-amber-500" />
             <h3 className="font-semibold">Stock Ledger</h3>
           </div>
           <div className="relative w-full sm:w-72">
@@ -567,7 +636,7 @@ const Inventory = () => {
                         size="icon"
                         onClick={() => editItem(i)}
                         aria-label={`Edit ${i.name}`}
-                        className="h-5 w-5 rounded-full text-muted-foreground hover:text-primary"
+                        className="h-5 w-5 rounded-full text-muted-foreground hover:text-amber-700"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                       </Button>
@@ -598,42 +667,101 @@ const Field = ({
   </div>
 );
 
+const metricChangeTone = (change: number, accent?: "primary" | "warn" | "value") => {
+  const roundedChange = Math.round(change);
+  if (roundedChange === 0) return "text-primary";
+  const improved = accent === "warn" ? roundedChange < 0 : roundedChange > 0;
+  return improved ? "text-emerald-600" : "text-rose-600";
+};
+
+const metricChangeArrow = (change: number) => {
+  const roundedChange = Math.round(change);
+  return roundedChange < 0 ? "↓" : "↑";
+};
+
+const metricChangeBarTone = (change: number | null, accent?: "primary" | "warn" | "value") => {
+  const roundedChange = Math.round(change ?? 0);
+  if (roundedChange === 0) return "bg-primary";
+  const improved = accent === "warn" ? roundedChange < 0 : roundedChange > 0;
+  return improved ? "bg-emerald-500" : "bg-rose-500";
+};
+
 const Stat = ({
   label,
   value,
+  detail,
+  change,
+  history,
   icon,
   accent,
 }: {
   label: string;
   value: string;
+  detail: string;
+  change: number | null;
+  history: number[];
   icon: React.ReactNode;
-  accent?: "primary" | "warn";
+  accent?: "primary" | "warn" | "value";
 }) => (
   <div
     className={cn(
-      "rounded-2xl p-4 md:p-5 border shadow-card transition-all duration-300 hover:-translate-y-1 hover:shadow-lg",
-      accent === "primary"
-        ? "bg-secondary text-secondary-foreground border-secondary hover:shadow-[0_0_20px_hsl(var(--primary)/0.2)]"
-        : "bg-card border-border"
+      "group relative flex min-h-[104px] items-start gap-3 overflow-hidden rounded-xl border border-border/80 bg-card px-3.5 py-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-elegant",
+      accent === "value" && "border-[#252a32] bg-[#252a32] text-white hover:border-primary/70"
     )}
   >
-    <div
-      className={cn(
-        "flex items-center gap-2 text-xs uppercase tracking-wider",
-        accent === "primary" ? "text-primary" : "text-muted-foreground"
-      )}
-    >
+    <div className={cn(
+      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 transition-transform duration-200 group-hover:scale-105 [&>svg]:h-[18px] [&>svg]:w-[18px]",
+      accent === "warn"
+        ? "bg-destructive/10 text-destructive ring-destructive/20"
+        : accent === "value"
+          ? "bg-background text-amber-700 ring-border/60"
+          : "bg-primary/15 text-amber-700 ring-primary/20"
+    )}>
       {icon}
-      {label}
     </div>
-    <p
-      className={cn(
-        "mt-2 text-2xl md:text-3xl font-bold tabular-nums font-[Space_Grotesk]",
-        accent === "warn" && "text-destructive animate-pulse"
+    <div className="min-w-0 flex-1 pt-0.5">
+      <p className={cn(
+        "truncate text-[9px] font-semibold uppercase tracking-[0.11em] text-muted-foreground",
+        accent === "value" && "text-primary"
+      )}>{label}</p>
+      <p className={cn(
+        "mt-1 truncate text-xl font-bold leading-none tracking-tight tabular-nums text-foreground",
+        accent === "warn" && "text-destructive",
+        accent === "value" && "text-white"
+      )}>{value}</p>
+      {change === null ? (
+        <p className={cn("mt-2 truncate pr-9 text-[10px] text-muted-foreground", accent === "value" && "text-white/60")}>{detail}</p>
+      ) : (
+        <div className="mt-2 flex items-center gap-1 whitespace-nowrap pr-9 text-[11px] tabular-nums">
+          <span className={cn(
+            "font-bold",
+            metricChangeTone(change, accent)
+          )}>
+            {metricChangeArrow(change)} {Math.abs(change).toLocaleString("en-IN", { maximumFractionDigits: 0 })}%
+          </span>
+          <span className={cn("text-muted-foreground", accent === "value" && "text-white/60")}>vs. last month</span>
+        </div>
       )}
-    >
-      {value}
-    </p>
+    </div>
+    {(() => {
+      const visibleHistory = history.slice(-6);
+      const max = Math.max(...visibleHistory, 1);
+      const missingBars = 6 - visibleHistory.length;
+      return (
+        <div aria-hidden="true" className="pointer-events-none absolute bottom-2.5 right-3 flex h-8 items-end gap-[3px] opacity-80">
+          {Array.from({ length: missingBars }, (_, index) => (
+            <span key={`${label}-placeholder-${index}`} className="w-[4px] rounded-t-full bg-muted-foreground/30" style={{ height: "4px" }} />
+          ))}
+          {visibleHistory.map((point, index) => (
+            <span
+              key={`${label}-history-${index}`}
+              className={cn("w-[4px] rounded-t-full", metricChangeBarTone(change, accent))}
+              style={{ height: `${Math.max(4, (point / max) * 30)}px` }}
+            />
+          ))}
+        </div>
+      );
+    })()}
   </div>
 );
 

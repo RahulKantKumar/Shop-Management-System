@@ -14,7 +14,7 @@ import type { InvoicePDFData } from "@/components/InvoicePDF";
 import { useStore, type BillItem } from "@/store/useStore";
 import { useQuery } from "@tanstack/react-query";
 import type { InventoryItem } from "@/database/types";
-import { getInventory, inventoryQueryKey } from "@/services/inventory";
+import { getInventory, getInventoryAvailabilityIssues, inventoryQueryKey } from "@/services/inventory";
 import { billsQueryKey, getBills, saveBill } from "@/services/billing";
 import {
   Plus,
@@ -287,6 +287,26 @@ const Billing = () => {
     try {
       setIsPrintingBill(true);
 
+      if (!isReprint) {
+        const latestInventory = await getInventory();
+        const inventoryIssues = getInventoryAvailabilityIssues(
+          items.map((item) => ({ id: item.id, name: item.name, qty: item.qty })),
+          latestInventory
+        );
+
+        if (inventoryIssues.length > 0) {
+          const issueDescriptions = inventoryIssues.map((issue) =>
+            issue.availableQty === null
+              ? `${issue.name} (not found)`
+              : `${issue.name} (need ${issue.requestedQty}, available ${issue.availableQty})`
+          ).join(", ");
+          toast.error(
+            `Cannot print bill. Check inventory for: ${issueDescriptions}.`
+          );
+          return;
+        }
+      }
+
       const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
         import("@react-pdf/renderer"),
         import("@/components/InvoicePDF"),
@@ -348,6 +368,14 @@ const Billing = () => {
       }
 
       console.error(error);
+      if (error instanceof Error && error.message.startsWith("INVENTORY_ITEM_NOT_FOUND:")) {
+        toast.error("Cannot print bill because a product was removed from inventory.");
+        return;
+      }
+      if (error instanceof Error && error.message.startsWith("INSUFFICIENT_STOCK:")) {
+        toast.error("Cannot print bill because one or more products no longer have enough stock.");
+        return;
+      }
       toast.error(
         isReprint
           ? "Could not print the bill."
@@ -376,7 +404,7 @@ const Billing = () => {
       <section className="grid lg:grid-cols-2 gap-5 items-start">
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <User className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Customer Details</h3>
@@ -453,7 +481,7 @@ const Billing = () => {
 
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <Package className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
@@ -625,7 +653,7 @@ const Billing = () => {
       <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
         <div className="flex items-center justify-between px-5 md:px-6 py-4 border-b border-border bg-secondary/[0.02]">
           <div className="flex items-center gap-2">
-            <ReceiptIndianRupee className="w-6 h-6 text-primary" />
+            <ReceiptIndianRupee className="w-6 h-6 text-amber-500" />
             <h3 className="font-semibold">Bill Items</h3>
           </div>
           <span className="text-xs text-muted-foreground">

@@ -378,7 +378,7 @@ const Invoices = () => {
       <section className="grid lg:grid-cols-2 gap-5 items-start">
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <User className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Customer Details</h3>
@@ -455,7 +455,7 @@ const Invoices = () => {
 
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <Package className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
@@ -627,7 +627,7 @@ const Invoices = () => {
       <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
         <div className="flex items-center justify-between px-5 md:px-6 py-4 border-b border-border bg-secondary/[0.02]">
           <div className="flex items-center gap-2">
-            <ReceiptText className="w-6 h-6 text-primary" />
+            <ReceiptText className="w-6 h-6 text-amber-500" />
             <h3 className="font-semibold">Invoice Items</h3>
           </div>
           <span className="text-xs text-muted-foreground">
