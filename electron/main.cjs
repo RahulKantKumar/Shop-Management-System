@@ -1,9 +1,14 @@
+// Implementation Details: Electron main process for Dev Electricals desktop application.
+// Manages application lifecycle, frameless BrowserWindow chrome, splash screen, and dynamic port rotation.
+// Boots the embedded SQLite API server in-process and orchestrates the Vite dev server during development.
+
 "use strict";
 
 const { app, BrowserWindow, dialog, ipcMain } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const http = require("http");
+const net = require("net");
 const { pathToFileURL } = require("url");
 
 const isDev = !app.isPackaged;
@@ -15,12 +20,46 @@ let splashWindow = null;
 let mainWindow = null;
 let apiServer = null;
 let apiDb = null;
+let assignedApiPort = API_PORT;
 
 function writeStartupLog(message) {
   try {
     const logPath = path.join(app.getPath("userData"), "startup.log");
     fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${message}\n`);
   } catch (_) {}
+}
+
+/**
+ * Checks whether a candidate TCP port is free to bind.
+ */
+function isPortAvailable(port, host = API_HOST) {
+  return new Promise((resolve) => {
+    const probe = net.createServer();
+    probe.unref();
+
+    probe.once("error", () => {
+      resolve(false);
+    });
+
+    probe.listen(port, () => {
+      probe.close(() => {
+        resolve(true);
+      });
+    });
+  });
+}
+
+/**
+ * Probes candidate ports starting at startPort and increments until an open port is found.
+ */
+async function findAvailablePort(startPort, excludePorts = [], host = API_HOST) {
+  let candidate = Number(startPort);
+  while (excludePorts.includes(candidate) || !(await isPortAvailable(candidate, host))) {
+    console.log(`[Electron] Port ${candidate} is in use, rotating to ${candidate + 1}...`);
+    writeStartupLog(`Port ${candidate} in use, rotating to ${candidate + 1}`);
+    candidate += 1;
+  }
+  return candidate;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -140,26 +179,28 @@ async function bootstrap() {
       )
     : path.join(projectRoot, "server", "index.mjs");
 
-  process.env.API_PORT = String(API_PORT);
+  console.log("[Electron] Resolving available port for SQLite API server...");
+  assignedApiPort = await findAvailablePort(API_PORT, [], API_HOST);
+  process.env.API_PORT = String(assignedApiPort);
   process.env.SQLITE_PATH = sqlitePath;
 
   writeStartupLog(`Importing API from ${serverScript}`);
   const apiModule = await import(pathToFileURL(serverScript).href);
-  writeStartupLog("Starting API");
-  // startServer resolves once server.listen() fires, so the server is already
-  // bound before we proceed — no need for a waitForUrl health poll afterward.
-  // server/index.mjs resolves { port, server, db } so we capture all three.
-  const startedApi = await apiModule.startServer({ port: API_PORT });
+  writeStartupLog(`Starting API on port ${assignedApiPort}`);
+  const startedApi = await apiModule.startServer({ port: assignedApiPort, host: API_HOST });
+  assignedApiPort = startedApi.port;
+  process.env.API_PORT = String(assignedApiPort);
   apiServer = startedApi.server;
   apiDb = startedApi.db;
-  writeStartupLog("API started");
+  writeStartupLog(`API started on port ${assignedApiPort}`);
 
-  console.log(`[Electron] API server ready on port ${API_PORT}`);
+  console.log(`[Electron] API server ready on port ${assignedApiPort}`);
 
   let rendererUrl;
 
   if (isDev) {
-    console.log("[Electron] Spawning Vite dev server...");
+    const vitePort = await findAvailablePort(VITE_PORT, [assignedApiPort], API_HOST);
+    console.log(`[Electron] Spawning Vite dev server on port ${vitePort}...`);
 
     const { spawn } = require("child_process");
     const viteProcess = spawn(
@@ -167,12 +208,11 @@ async function bootstrap() {
       [
         path.join(projectRoot, "node_modules", "vite", "bin", "vite.js"),
         "--port",
-        String(VITE_PORT),
-        "--strictPort",
+        String(vitePort),
       ],
       {
         stdio: "inherit",
-        env: { ...process.env },
+        env: { ...process.env, API_PORT: String(assignedApiPort) },
         windowsHide: true,
       }
     );
@@ -185,12 +225,9 @@ async function bootstrap() {
       }
     });
 
-    rendererUrl = `http://127.0.0.1:${VITE_PORT}`;
+    rendererUrl = `http://${API_HOST}:${vitePort}`;
 
-    // waitForUrl is still needed here — unlike the API server (which resolves
-    // its promise only after listen() fires), Vite is a spawned child process
-    // and we have no callback for when it's ready. Poll until it responds.
-    console.log("[Electron] Waiting for Vite...");
+    console.log(`[Electron] Waiting for Vite at ${rendererUrl}...`);
     await waitForUrl(rendererUrl);
     console.log("[Electron] Vite ready!");
   }
@@ -278,30 +315,61 @@ ipcMain.handle("window:close", () => {
   BrowserWindow.getFocusedWindow()?.close();
 });
 
+// IPC handlers to share the dynamically resolved API port with renderer processes
+ipcMain.on("api:get-config-sync", (event) => {
+  event.returnValue = {
+    port: assignedApiPort,
+    host: API_HOST,
+    url: `http://${API_HOST}:${assignedApiPort}`,
+  };
+});
+
+ipcMain.handle("api:get-config", () => {
+  return {
+    port: assignedApiPort,
+    host: API_HOST,
+    url: `http://${API_HOST}:${assignedApiPort}`,
+  };
+});
+
 // ─────────────────────────────────────────────────────────────
 // Lifecycle
 // ─────────────────────────────────────────────────────────────
 
-app.whenReady().then(() => {
-  app.setName("Dev Electricals");
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
 
-  bootstrap().catch((err) => {
-    console.error("[Electron] Fatal startup error:", err);
-    writeStartupLog(
-      `Fatal startup error: ${err?.stack || err?.message || String(err)}`
-    );
-    if (app.isPackaged) {
-      dialog.showErrorBox(
-        "Startup Failed",
-        `The app could not finish starting.\n\n${err?.stack || err?.message || String(err)}`
-      );
+if (!gotSingleInstanceLock) {
+  console.log("[Electron] Another instance is already running. Focusing existing window and exiting.");
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
     }
+  });
+
+  app.whenReady().then(() => {
+    app.setName("Dev Electricals");
+
+    bootstrap().catch((err) => {
+      console.error("[Electron] Fatal startup error:", err);
+      writeStartupLog(
+        `Fatal startup error: ${err?.stack || err?.message || String(err)}`
+      );
+      if (app.isPackaged) {
+        dialog.showErrorBox(
+          "Startup Failed",
+          `The app could not finish starting.\n\n${err?.stack || err?.message || String(err)}`
+        );
+      }
+      shutdownAll();
+      app.quit();
+    });
+  });
+
+  app.on("window-all-closed", () => {
     shutdownAll();
     app.quit();
   });
-});
-
-app.on("window-all-closed", () => {
-  shutdownAll();
-  app.quit();
-});
+}
