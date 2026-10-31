@@ -15,6 +15,13 @@ export async function apiRequest<T>(
       ...options?.headers,
     },
   });
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.includes("application/json")) {
+    throw new Error(
+      `Invalid response format from /api${path}: expected JSON, received "${contentType}". Check server port configuration.`
+    );
+  }
+
   const body = await response.json().catch(() => ({}));
 
   if (!response.ok) {

@@ -29,10 +29,7 @@ function writeStartupLog(message) {
   } catch (_) {}
 }
 
-/**
- * Checks whether a candidate TCP port is free to bind.
- */
-function isPortAvailable(port, host = API_HOST) {
+function probePortHost(port, host) {
   return new Promise((resolve) => {
     const probe = net.createServer();
     probe.unref();
@@ -41,20 +38,36 @@ function isPortAvailable(port, host = API_HOST) {
       resolve(false);
     });
 
-    probe.listen(port, () => {
+    const onListen = () => {
       probe.close(() => {
         resolve(true);
       });
-    });
+    };
+
+    if (host) {
+      probe.listen(port, host, onListen);
+    } else {
+      probe.listen(port, onListen);
+    }
   });
+}
+
+/**
+ * Checks whether a candidate TCP port is free to bind across both IPv4 loopback and dual-stack wildcard.
+ */
+async function isPortAvailable(port) {
+  const freeV4 = await probePortHost(port, API_HOST);
+  if (!freeV4) return false;
+  const freeWildcard = await probePortHost(port);
+  return freeWildcard;
 }
 
 /**
  * Probes candidate ports starting at startPort and increments until an open port is found.
  */
-async function findAvailablePort(startPort, excludePorts = [], host = API_HOST) {
+async function findAvailablePort(startPort, excludePorts = []) {
   let candidate = Number(startPort);
-  while (excludePorts.includes(candidate) || !(await isPortAvailable(candidate, host))) {
+  while (excludePorts.includes(candidate) || !(await isPortAvailable(candidate))) {
     console.log(`[Electron] Port ${candidate} is in use, rotating to ${candidate + 1}...`);
     writeStartupLog(`Port ${candidate} in use, rotating to ${candidate + 1}`);
     candidate += 1;

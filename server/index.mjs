@@ -916,6 +916,7 @@ export { db };
 
 export function startServer(options = {}) {
   let listenPort = Number(options.port ?? port);
+  const host = options.host ?? "127.0.0.1";
 
   return new Promise((resolve, reject) => {
     function tryListen() {
@@ -933,14 +934,14 @@ export function startServer(options = {}) {
 
       const onListening = () => {
         server.removeListener("error", onError);
-        console.log(`[API] SQLite API listening on http://127.0.0.1:${listenPort}`);
+        console.log(`[API] SQLite API listening on http://${host}:${listenPort}`);
         console.log(`[API] SQLite database: ${sqlitePath}`);
         resolve({ port: listenPort, server, db });
       };
 
       server.once("error", onError);
       server.once("listening", onListening);
-      server.listen(listenPort);
+      server.listen(listenPort, host);
     }
 
     tryListen();

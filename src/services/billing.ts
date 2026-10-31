@@ -1,3 +1,6 @@
+// Implementation Details: Service client for bills and pro-forma invoices API endpoints.
+// Dispatches bill recordings, invoice generations, and cache invalidations with React Query.
+
 import type { Bill } from "@/database/types";
 import { queryClient } from "@/lib/queryClient";
 import { inventoryMetricsQueryKey, inventoryQueryKey } from "./inventory";
@@ -30,9 +33,11 @@ export async function saveInvoice(bill: Bill) {
 }
 
 export async function getBills() {
-  return apiRequest<Bill[]>("/bills");
+  const result = await apiRequest<Bill[]>("/bills");
+  return Array.isArray(result) ? result : [];
 }
 
 export async function getInvoices() {
-  return apiRequest<Bill[]>("/invoices");
+  const result = await apiRequest<Bill[]>("/invoices");
+  return Array.isArray(result) ? result : [];
 }
