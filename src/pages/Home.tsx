@@ -516,13 +516,21 @@ const Home = () => {
         ? salesTrend.weekly.slice(-7)
         : salesTrend.weekly.slice(-14);
   const trendMax = Math.max(...trendPoints.map((point) => point.revenue), 1);
-  const yAxisStep = trendPeriod === "daily" ? 5000 : 50000;
-  const minimumChartRange = trendPeriod === "daily" ? 30000 : 300000;
+  const yAxisIntervalCount = 5;
+  const minimumChartRange = 30000;
+  const targetChartRange = Math.max(minimumChartRange, trendMax);
+  const rawYAxisStep = targetChartRange / yAxisIntervalCount;
+  const yAxisMagnitude = 10 ** Math.floor(Math.log10(rawYAxisStep));
+  const normalizedYAxisStep = rawYAxisStep / yAxisMagnitude;
+  const niceStepMultipliers = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const yAxisStep =
+    niceStepMultipliers.find((multiplier) => multiplier >= normalizedYAxisStep)! *
+    yAxisMagnitude;
   const chartMax = Math.max(
     minimumChartRange,
-    Math.ceil(trendMax / yAxisStep) * yAxisStep
+    yAxisStep * yAxisIntervalCount
   );
-  const yAxisTickCount = chartMax / yAxisStep;
+  const yAxisTickCount = yAxisIntervalCount;
   const chartCoords = (key: "revenue" | "profit") =>
     trendPoints.map((point, index) => ({
       x: 48 + index * (640 / Math.max(1, trendPoints.length - 1)),

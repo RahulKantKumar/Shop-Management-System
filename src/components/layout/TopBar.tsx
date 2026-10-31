@@ -60,24 +60,24 @@ export const TopBar = () => {
   const electron = window.electronAPI;
 
   return (
-    <header className="h-[68px] shrink-0 bg-card/90 border-b border-border relative z-30">
+    <header className="electron-window-drag h-[52px] shrink-0 bg-card/90 border-b border-border relative z-30">
 
       <div className="h-full px-2 md:px-3 flex items-center justify-end relative">
         {/* Search is temporarily hidden while the global search flow is being finalized. */}
 
         {/* Right Side */}
-        <div className="flex items-center gap-2">
+        <div className="electron-window-no-drag flex items-center gap-1.5">
           <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
             <PopoverTrigger asChild>
               <button
                 type="button"
                 aria-label={notificationLabel}
-                className="relative w-10 h-10 rounded-full bg-background border border-border text-foreground/75 hover:text-primary hover:border-primary/45 hover:bg-primary/10 data-[state=open]:text-primary data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 transition-all duration-300 flex items-center justify-center"
+                className="relative h-8 w-8 rounded-full bg-background border border-border text-foreground/75 hover:text-primary hover:border-primary/45 hover:bg-primary/10 data-[state=open]:text-primary data-[state=open]:border-primary/45 data-[state=open]:bg-primary/10 transition-all duration-300 flex items-center justify-center"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="h-3.5 w-3.5" />
 
                 {notificationCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold flex items-center justify-center ring-2 ring-card">
+                    <span className="absolute -top-1 -right-1 min-w-4 h-4 px-0.5 rounded-full bg-destructive text-destructive-foreground text-[9px] font-bold flex items-center justify-center ring-2 ring-card">
                     {notificationCount > 99 ? "99+" : notificationCount}
                   </span>
                 )}
@@ -147,7 +147,7 @@ export const TopBar = () => {
             {/* User */}
             <button
               className="
-      h-10 w-10
+      h-8 w-8
       rounded-full
       bg-background
       border border-border
@@ -160,36 +160,36 @@ export const TopBar = () => {
     "
               aria-label="Profile"
             >
-              <User className="w-4 h-4" />
+              <User className="h-3.5 w-3.5" />
             </button>
 
             {/* Separator */}
-                <div className="h-5 w-px bg-border mx-1" />
+                <div className="h-4 w-px bg-border mx-1" />
 
             {/* Window Controls */}
             <div className="flex items-center gap-0.5">
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-amber-500/15 hover:text-amber-700 dark:hover:text-amber-400 transition-all duration-200"
                 aria-label="Minimize"
                 onClick={() => electron?.minimize()}
               >
-                <Minus className="w-4 h-4" />
+                <Minus className="h-3.5 w-3.5" />
               </button>
 
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-all duration-200"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-emerald-500/15 hover:text-emerald-700 dark:hover:text-emerald-400 transition-all duration-200"
                 aria-label="Maximize"
                 onClick={() => electron?.maximize()}
               >
-                <Square className="w-4 h-4" />
+                <Square className="h-3.5 w-3.5" />
               </button>
 
               <button
-                className="h-9 w-9 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-200"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-200"
                 aria-label="Close"
                 onClick={() => electron?.close()}
               >
-                <X className="w-4 h-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
           </div>
