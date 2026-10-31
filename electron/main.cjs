@@ -29,6 +29,32 @@ function writeStartupLog(message) {
   } catch (_) {}
 }
 
+function probeSocketConnect(port, host, timeoutMs = 150) {
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    let settled = false;
+
+    const cleanup = (connected) => {
+      if (settled) return;
+      settled = true;
+      socket.removeAllListeners();
+      socket.destroy();
+      resolve(connected);
+    };
+
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => cleanup(true));
+    socket.once("timeout", () => cleanup(false));
+    socket.once("error", () => cleanup(false));
+
+    try {
+      socket.connect(port, host);
+    } catch (_) {
+      cleanup(false);
+    }
+  });
+}
+
 function probePortHost(port, host) {
   return new Promise((resolve) => {
     const probe = net.createServer();
@@ -44,20 +70,39 @@ function probePortHost(port, host) {
       });
     };
 
-    if (host) {
-      probe.listen(port, host, onListen);
-    } else {
-      probe.listen(port, onListen);
+    try {
+      if (host) {
+        probe.listen(port, host, onListen);
+      } else {
+        probe.listen(port, onListen);
+      }
+    } catch (_) {
+      resolve(false);
     }
   });
 }
 
 /**
- * Checks whether a candidate TCP port is free to bind across both IPv4 loopback and dual-stack wildcard.
+ * Checks whether a candidate TCP port is genuinely available.
+ * Probes active connections on localhost, 127.0.0.1, and ::1 to detect running listeners.
+ * Probes server binding across 127.0.0.1, ::1, 0.0.0.0, and wildcard to guard against Windows socket overlap.
  */
 async function isPortAvailable(port) {
+  // If an active listener responds on loopback interfaces, the port is occupied.
+  if (await probeSocketConnect(port, "127.0.0.1")) return false;
+  if (await probeSocketConnect(port, "::1")) return false;
+  if (await probeSocketConnect(port, "localhost")) return false;
+
+  // Verify server can bind across IPv4 loopback, IPv6 loopback, IPv4 wildcard, and dual-stack wildcard.
   const freeV4 = await probePortHost(port, API_HOST);
   if (!freeV4) return false;
+
+  const freeV6 = await probePortHost(port, "::1");
+  if (!freeV6) return false;
+
+  const freeAllV4 = await probePortHost(port, "0.0.0.0");
+  if (!freeAllV4) return false;
+
   const freeWildcard = await probePortHost(port);
   return freeWildcard;
 }
@@ -212,7 +257,7 @@ async function bootstrap() {
   let rendererUrl;
 
   if (isDev) {
-    const vitePort = await findAvailablePort(VITE_PORT, [assignedApiPort], API_HOST);
+    const vitePort = await findAvailablePort(VITE_PORT, [assignedApiPort]);
     console.log(`[Electron] Spawning Vite dev server on port ${vitePort}...`);
 
     const { spawn } = require("child_process");
@@ -222,6 +267,7 @@ async function bootstrap() {
         path.join(projectRoot, "node_modules", "vite", "bin", "vite.js"),
         "--port",
         String(vitePort),
+        "--strictPort",
       ],
       {
         stdio: "inherit",

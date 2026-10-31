@@ -9,12 +9,15 @@
   * Implemented `findAvailablePort(startPort, excludePorts)` to scan sequentially starting at port 3001 until an unoccupied port is found.
   * Separated port allocation for the backend API (`assignedApiPort`) and the Vite dev server (`vitePort`) so they never collide with each other or existing system services.
 
-## 2. Windows Dual-Interface Socket Probing
+## 2. Multi-Interface Socket Probing & Active Connection Testing
 * **File:** `electron/main.cjs`
-* **Problem:** On Windows, probing only dual-stack wildcard addresses (`::`) allowed port checks to falsely succeed even when another service was actively bound to IPv4 `127.0.0.1` (e.g. an external local web app on port 3002). This caused API requests to hit the wrong server and receive unexpected HTML responses.
+* **Problem:** Windows socket architecture permits socket overlapping where wildcard binds (`::` or `0.0.0.0`) can succeed alongside specific interface listeners (`127.0.0.1` or `::1`). For example:
+  * Port 3002 was bound on IPv4 `127.0.0.1` by an external application, but wildcard probing falsely reported it available.
+  * Port 3000 was bound on IPv6 loopback `::1` by an external Vite application (`calorie-tracker`), allowing our Vite server to bind to wildcard and overlap port 3000.
 * **Solution:**
-  * Built `probePortHost(port, host)` to probe both explicit IPv4 loopback (`127.0.0.1`) and dual-stack wildcard (`::`) sockets.
-  * `isPortAvailable(port)` now requires both socket tests to pass before declaring a port available.
+  * Implemented `probeSocketConnect(port, host)` to actively attempt TCP connections against `127.0.0.1`, `::1`, and `localhost`. If any existing process accepts the connection, the port is flagged as occupied immediately.
+  * Implemented `probePortHost(port, host)` verifying that server sockets can bind across all four interface scopes: IPv4 loopback (`127.0.0.1`), IPv6 loopback (`::1`), IPv4 wildcard (`0.0.0.0`), and dual-stack wildcard (`::`).
+  * `isPortAvailable(port)` requires both active connection tests to be rejected AND all binding tests to succeed before assigning a port.
 
 ## 3. Synchronous IPC Preload Bridge
 * **Files:** `electron/main.cjs`, `electron/preload.cjs`, `src/types/electron.d.ts`
@@ -32,11 +35,11 @@
   * Updated `baseUrl` resolution to directly consume `window.electronAPI?.apiUrl`.
   * Added response content-type verification (`contentType.includes("application/json")`) to fail fast with descriptive diagnostic errors if an endpoint returns HTML or unexpected formats.
 
-## 5. Dynamic Vite Dev Proxy Configuration
+## 5. Dynamic Vite Dev Proxy & Strict Port Allocation
 * **Files:** `electron/main.cjs`, `vite.config.ts`
-* **Problem:** In development mode, the Vite development proxy defaulted to port 3001, which broke whenever the backend rotated to a different port.
+* **Problem:** In development mode, the Vite development proxy defaulted to port 3001, which broke whenever the backend rotated to a different port. Additionally, spawning Vite without strict port enforcement could cause it to silently claim overlapping ports.
 * **Solution:**
-  * `electron/main.cjs` passes `API_PORT` to the Vite child process environment.
+  * `electron/main.cjs` passes `API_PORT` to the Vite child process environment and spawns Vite with `--strictPort` on the dynamically verified `vitePort`.
   * `vite.config.ts` configures the `/api` proxy target dynamically using `process.env.API_PORT || 3001`.
 
 ## 6. Standalone Backend Server Configuration
