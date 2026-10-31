@@ -1,3 +1,7 @@
+// Implementation Details: Embedded HTTP and SQLite API server for Dev Electricals.
+// Exposes endpoints for inventory management, bills, pro-forma invoices, Google Sheet sync, and backups.
+// Uses better-sqlite3 with WAL journal mode. Exports startServer to allow dynamic port binding by Electron.
+
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
@@ -911,15 +915,36 @@ const server = createServer(async (request, response) => {
 export { db };
 
 export function startServer(options = {}) {
-  const listenPort = options.port ?? port;
+  let listenPort = Number(options.port ?? port);
+  const host = options.host ?? "127.0.0.1";
 
   return new Promise((resolve, reject) => {
-    server.listen(listenPort, () => {
-      console.log(`[API] SQLite API listening on http://127.0.0.1:${listenPort}`);
-      console.log(`[API] SQLite database: ${sqlitePath}`);
-      resolve({ port: listenPort, server, db });
-    });
-    server.on("error", reject);
+    function tryListen() {
+      const onError = (err) => {
+        server.removeListener("listening", onListening);
+        if (err.code === "EADDRINUSE") {
+          console.warn(`[API] Port ${listenPort} is busy, rotating to ${listenPort + 1}...`);
+          listenPort += 1;
+          tryListen();
+        } else {
+          server.removeListener("error", onError);
+          reject(err);
+        }
+      };
+
+      const onListening = () => {
+        server.removeListener("error", onError);
+        console.log(`[API] SQLite API listening on http://${host}:${listenPort}`);
+        console.log(`[API] SQLite database: ${sqlitePath}`);
+        resolve({ port: listenPort, server, db });
+      };
+
+      server.once("error", onError);
+      server.once("listening", onListening);
+      server.listen(listenPort, host);
+    }
+
+    tryListen();
   });
 }
 
@@ -932,9 +957,9 @@ function shutdown() {
 
 // Standalone mode: node server/index.mjs
 if (process.argv[1] === __filename) {
-  server.listen(port, () => {
-    console.log(`[API] SQLite API listening on http://127.0.0.1:${port}`);
-    console.log(`[API] SQLite database: ${sqlitePath}`);
+  startServer({ port }).catch((err) => {
+    console.error("[API] Fatal startup error:", err);
+    process.exit(1);
   });
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

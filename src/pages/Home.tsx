@@ -1,4 +1,8 @@
-﻿import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+// Implementation Details: Shop dashboard and analytics view for Dev Electricals.
+// Displays live daily/monthly sales metrics, SVG trend graphs, top-selling products, and recent bills/invoices.
+// Supports invoice-to-bill quotation conversion, cloud sync triggers, and invoice PDF preview modal.
+
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
@@ -89,18 +93,30 @@ const Home = () => {
     value: number;
     color: string;
   } | null>(null);
-  const { data: inventory = [] } = useQuery({
+  const { data: rawInventory = [] } = useQuery({
     queryKey: inventoryQueryKey,
     queryFn: getInventory,
   });
-  const { data: bills = [] } = useQuery({
+  const { data: rawBills = [] } = useQuery({
     queryKey: billsQueryKey,
     queryFn: getBills,
   });
-  const { data: invoices = [] } = useQuery({
+  const { data: rawInvoices = [] } = useQuery({
     queryKey: invoicesQueryKey,
     queryFn: getInvoices,
   });
+  const inventory = useMemo(
+    () => (Array.isArray(rawInventory) ? rawInventory : []),
+    [rawInventory]
+  );
+  const bills = useMemo(
+    () => (Array.isArray(rawBills) ? rawBills : []),
+    [rawBills]
+  );
+  const invoices = useMemo(
+    () => (Array.isArray(rawInvoices) ? rawInvoices : []),
+    [rawInvoices]
+  );
   const {
     data: backupStatus,
     isError: isBackupStatusError,
