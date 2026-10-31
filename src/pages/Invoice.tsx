@@ -772,10 +772,10 @@ const Invoices = () => {
           }
         }}
       >
-        <DialogContent className="flex h-[92vh] w-[calc(100vw-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden p-0">
-          <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-12">
-            <DialogTitle>{previewInvoice?.invoiceId}</DialogTitle>
-            <DialogDescription>
+        <DialogContent className="flex h-[80vh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl border p-0 shadow-2xl">
+          <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-10">
+            <DialogTitle className="text-base font-semibold">{previewInvoice?.invoiceId}</DialogTitle>
+            <DialogDescription className="text-xs">
               {previewInvoice?.customerName} · Tax Invoice Preview & Print
             </DialogDescription>
           </DialogHeader>

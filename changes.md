@@ -66,73 +66,28 @@
 
 ---
 
-# Engineering Blog: The Cross-Platform Printing Mystery & In-App Preview Architecture
-
-### The Symptom: A Windows 10 vs Windows 11 Anomaly
-During testing of the invoice printing flow, a bizarre discrepancy surfaced between operating system versions:
-* On **Windows 11**, clicking "Print Invoice" appeared to work reasonably well, displaying a modern layout with an integrated document preview.
-* On **Windows 10**, clicking the exact same button triggered an ancient, grey Windows 2000/XP-era dialog (`PrintDlgEx`) containing a bare list of printers (Fax, Microsoft Print to PDF) and zero visual preview.
-
-The underlying question: Why would identical React and Electron code produce a modern experience on one machine and an unstyled legacy dialogue on another?
-
----
-
-### Root Cause Analysis: How Electron Talks to the Operating System
-
-To understand the bug, one must understand how Chromium and Electron handle printing:
-
-#### 1. Electron Does Not Bundle Chromium's Print Preview
-In standard Google Chrome, pressing `Ctrl+P` or calling `window.print()` summons Chrome's custom HTML/CSS Print Preview UI (the familiar blue/white screen with pages on the left and settings on the right). However, **Electron intentionally strips out this Chromium preview UI to keep binary size manageable**.
-
-When an Electron renderer process calls `window.print()` or `iframe.contentWindow.print()`, Electron completely bypasses any web-based preview and immediately delegates the print request directly to the host operating system's native printing API.
-
-#### 2. The Operating System Divide
-Because Electron delegates printing to the OS:
-* **Windows 11:** Microsoft revamped its printing pipeline with a modern **WinUI / UWP System Print Dialog** that includes a built-in document preview pane.
-* **Windows 10 (and 7/8):** Windows 10 still defaults to the legacy 25-year-old **Win32 `PrintDlgEx`** API — a bare printer selector with no preview capability whatsoever.
-* **Linux (Ubuntu, Debian, Arch):** Routes through GTK (`GtkPrintUnixDialog`) or Qt, which vary unpredictably between desktop environments (GNOME vs. KDE) and often fail to render live PDF previews.
-
----
-
-### The Hidden Pitfalls of the Offscreen Iframe Approach
-
-The original implementation attempted to print silently via a hidden `<iframe>` pointing to a PDF blob URL:
-
-```typescript
-const printFrame = document.createElement("iframe");
-printFrame.style.width = "0";
-printFrame.style.height = "0";
-printFrame.style.opacity = "0";
-printFrame.src = url;
-printFrame.onload = () => printFrame.contentWindow?.print();
-document.body.appendChild(printFrame);
-```
-
-This approach carried several critical engineering vulnerabilities:
-1. **The `opacity: 0` Blank Page Trap:** Inline styles apply to `@media print`. Applying `opacity: 0` instructs Chromium's print rasterizer to render the document with 0% opacity, spitting out a blank white sheet.
-2. **Zero-Dimension Layout Collapsing:** A `0x0` iframe has no layout viewport. Chromium often fails to calculate vector coordinates, causing corrupted or empty prints.
-3. **Out-of-Process PDF Isolation (OOPIF):** In modern Chromium, `application/pdf` resources run inside an isolated extension sandbox (`chrome-extension://...`). Calling `contentWindow.print()` across origins throws silent SecurityErrors or prints the parent window (the entire dashboard) instead of the invoice.
-4. **Premature Commit:** The invoice was saved to SQLite before the user even confirmed printing, locking the state into "Reprint" even if the user cancelled the dialog.
-
----
-
-### The Resolution: 100% In-App Preview Modal
-
-Rather than relying on the host OS to provide a decent print dialog, the application brings the entire preview and print pipeline **inside the application's React DOM**.
-
-#### Architectural Flow:
-1. **Validation & Persistence:**
-   Clicking "Print Invoice" validates form fields and persists the record to SQLite.
-2. **State Transition:**
-   Sets `previewInvoice(invoiceData)`, which immediately opens a Radix UI `<Dialog>` modal.
-3. **Embedded Rendering via `<InvoicePDFPreview>`:**
-   Inside the modal, `@react-pdf/renderer`'s `<PDFViewer showToolbar>` renders the compiled A4 invoice directly within the app's dark/light design system.
-4. **Cashier Controls:**
-   The cashier gets a live, interactive preview with zoom controls, page navigation, direct PDF download, and a dedicated print action.
-
-#### Why This Approach Wins:
-* **True OS Independence:** Whether running on Windows 10, Windows 11, Linux, or macOS, the user experience is 100% identical.
-* **Zero Legacy Popups:** The cashier never sees the bare Win32 printer dialog just to check an invoice.
-* **Pre-Print Verification:** Eliminates billing errors by letting the operator visually verify customer details, HSN codes, and GST splits before committing ink to paper.
-* **Zero Dependency Overhead:** Leverages existing project primitives (`InvoicePDFPreview.tsx`, `@react-pdf/renderer`, and `@/components/ui/dialog`) without adding a single kilobyte to the bundle.
+## 9. Cross-Platform Invoice Print Dialog & In-App Preview Architecture
+* **File:** `src/pages/Invoice.tsx`
+* **Investigation & Conversation Context:**
+  * During manual testing of the invoice printing flow, a stark visual discrepancy was observed between operating system versions:
+    * On **Windows 11**, clicking "Print Invoice" invoked a modern dialog with an integrated live preview pane.
+    * On **Windows 10**, clicking the exact same button summoned an ancient, grey Windows 2000/XP-era dialog (`PrintDlgEx`) listing installed printers (Fax, Microsoft Print to PDF) without any document preview.
+  * Researching the technical mechanism revealed the root cause:
+    * Standard Google Chrome bundles an internal HTML/CSS print preview engine. Electron deliberately strips this preview engine out to reduce distribution size.
+    * Calling `window.print()` or triggering printing via an invisible `<iframe>` in Electron bypasses any web preview and directly hands the request to the host OS.
+    * Windows 11 routes this request through its modern WinUI/UWP print dialog (which generates a preview), whereas Windows 10 falls back to the legacy 25-year-old Win32 `PrintDlgEx` API. On Linux, it routes to GTK or Qt dialogs which also lack consistent live PDF previews.
+  * Further analysis of the original hidden iframe implementation exposed critical failure modes:
+    * `opacity: 0` inline styling inadvertently applied to `@media print`, causing Chromium's print subsystem to output a completely blank, transparent sheet.
+    * `0x0` dimensions collapsed layout calculations.
+    * Chromium out-of-process PDF plugin (OOPIF) isolation caused cross-origin access exceptions on `contentWindow.print()`.
+  * After evaluating external options (such as `react-to-print` and `print-js`), the optimal, zero-dependency solution was identified: bringing the document preview 100% inside the application's React DOM using existing project primitives.
+* **Implementation Details:**
+  * Replaced the hidden iframe and direct `print()` invocation in `src/pages/Invoice.tsx` with an in-app Radix UI `<Dialog>` modal hosting `<InvoicePDFPreview>`.
+  * When "Print Invoice" is clicked:
+    1. Form inputs are verified.
+    2. The invoice record is persisted to the SQLite backend and cached for reprinting.
+    3. The in-app modal opens smoothly, rendering the compiled A4 invoice inside `@react-pdf/renderer`'s `<PDFViewer showToolbar>`.
+    4. Operators visually inspect customer details, line items, and GST breakdown before committing ink to paper, with full zoom, page navigation, direct PDF download, and a dedicated print button right in the viewer toolbar.
+  * Sized the modal to a balanced, compact footprint (`max-w-3xl`, `h-[80vh]`) so it floats elegantly over the Invoicing dashboard with clear visual separation rather than overwhelming the desktop window.
+  * Result: 100% visual and functional consistency across Windows 10, Windows 11, Linux, and macOS, with zero reliance on host OS print dialog styling.
 
