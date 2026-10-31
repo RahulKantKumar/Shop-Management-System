@@ -14,13 +14,13 @@ import type { InvoicePDFData } from "@/components/InvoicePDF";
 import { useStore, type BillItem } from "@/store/useStore";
 import { useQuery } from "@tanstack/react-query";
 import type { InventoryItem } from "@/database/types";
-import { getInventory, inventoryQueryKey } from "@/services/inventory";
+import { getInventory, getInventoryAvailabilityIssues, inventoryQueryKey } from "@/services/inventory";
 import { billsQueryKey, getBills, saveBill } from "@/services/billing";
 import {
   Plus,
   Printer,
   Trash2,
-  Receipt,
+  ReceiptIndianRupee,
   User,
   Phone,
   Mail,
@@ -50,10 +50,11 @@ const Billing = () => {
   const lastSavedBillFingerprint = useStore(
     (state) => state.lastSavedBillFingerprint
   );
-  const lastSavedInvoiceData = useStore((state) => state.lastSavedInvoiceData);
+  const lastSavedBillData = useStore((state) => state.lastSavedBillData);
   const setLastSavedBill = useStore((state) => state.setLastSavedBill);
   const [isPrintingBill, setIsPrintingBill] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showIndexDropdown, setShowIndexDropdown] = useState(false);
   const [errors, setErrors] = useState<{
     customer?: boolean;
     mobile?: boolean;
@@ -92,32 +93,31 @@ const Billing = () => {
     return undefined;
   }, [inventory, query, productIndex]);
 
-  const subtotal = items.reduce((s, i) => s + i.rate * i.qty, 0);
-  const discountPct = Math.max(0, Math.min(100, Number(discount) || 0));
-  const discountAmt = (subtotal * discountPct) / 100;
-  const taxableValue = Math.max(0, subtotal - discountAmt);
-  const discountMultiplier = subtotal > 0 ? taxableValue / subtotal : 1;
+  const getLineBaseAmount = (item: BillItem) =>
+    (item.rate * item.qty) / (1 + item.gstRate / 100);
 
-  const getLineTaxableAmount = (item: BillItem) =>
-    item.rate * item.qty * discountMultiplier;
+  const grossTotal = items.reduce((sum, item) => sum + item.rate * item.qty, 0);
+  const discountPct = Math.max(0, Math.min(100, Number(discount) || 0));
+  const discountAmt = (grossTotal * discountPct) / 100;
+  const taxableValue = Math.max(0, grossTotal - discountAmt);
 
   const getLineCgstAmount = (item: BillItem) =>
-    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+    (getLineBaseAmount(item) * (item.gstRate / 2)) / 100;
 
   const getLineSgstAmount = (item: BillItem) =>
-    (getLineTaxableAmount(item) * (item.gstRate / 2)) / 100;
+    (getLineBaseAmount(item) * (item.gstRate / 2)) / 100;
 
   const cgstAmount = items.reduce(
     (sum, item) => sum + getLineCgstAmount(item),
     0
   );
-
   const sgstAmount = items.reduce(
     (sum, item) => sum + getLineSgstAmount(item),
     0
   );
 
-  const total = taxableValue + cgstAmount + sgstAmount;
+  const total = taxableValue;
+
   const billFingerprint = JSON.stringify({
     customer: customer.trim(),
     mobile: mobile.trim(),
@@ -128,7 +128,7 @@ const Billing = () => {
     items,
   });
   const isReprint =
-    lastSavedBillFingerprint === billFingerprint && lastSavedInvoiceData !== null;
+    lastSavedBillFingerprint === billFingerprint && lastSavedBillData !== null;
   const mobileInputRegex = /^[5-9]\d{0,9}$/;
   const mobileRegex = /^[5-9]\d{9}$/;
   const isExactSelected = selectedItem && query === selectedItem.name;
@@ -136,6 +136,12 @@ const Billing = () => {
     ? inventory
     : inventory.filter((item) =>
         item.name.toLowerCase().includes(query.toLowerCase())
+      );
+  const isExactIndexSelected = selectedItem && productIndex === selectedItem.id;
+  const filteredByIndex = isExactIndexSelected
+    ? inventory
+    : inventory.filter((item) =>
+        item.id.toLowerCase().includes(productIndex.trim().toLowerCase())
       );
 
   const resetForm = () => {
@@ -217,6 +223,7 @@ const Billing = () => {
 
     if (!items.length) {
       toast.error("Add items to the bill first.");
+      return;
     }
 
     if (!customer.trim()) {
@@ -231,10 +238,8 @@ const Billing = () => {
       hasError = true;
     }
 
-    if (hasError || !items.length) {
-      if (hasError) {
-        setErrors((prev) => ({ ...prev, ...newErrors }));
-      }
+    if (hasError) {
+      setErrors((prev) => ({ ...prev, ...newErrors }));
       return;
     }
 
@@ -242,10 +247,10 @@ const Billing = () => {
 
     let invoiceData: InvoicePDFData;
 
-    if (isReprint && lastSavedInvoiceData) {
-      invoiceData = lastSavedInvoiceData;
+    if (isReprint && lastSavedBillData) {
+      invoiceData = lastSavedBillData;
     } else {
-      const invoiceId = `INV-${1000 + bills.length + 1}`;
+      const invoiceId = `BIL-${String(bills.length + 1).padStart(7, "0")}`;
       const invoiceDate = new Date().toLocaleDateString("en-IN", {
         day: "2-digit",
         month: "2-digit",
@@ -267,7 +272,7 @@ const Billing = () => {
         address: address.trim(),
         paymentMode,
         items,
-        subtotal,
+        subtotal: grossTotal,
         discountPct,
         discountAmount: discountAmt,
         taxableValue,
@@ -281,6 +286,26 @@ const Billing = () => {
 
     try {
       setIsPrintingBill(true);
+
+      if (!isReprint) {
+        const latestInventory = await getInventory();
+        const inventoryIssues = getInventoryAvailabilityIssues(
+          items.map((item) => ({ id: item.id, name: item.name, qty: item.qty })),
+          latestInventory
+        );
+
+        if (inventoryIssues.length > 0) {
+          const issueDescriptions = inventoryIssues.map((issue) =>
+            issue.availableQty === null
+              ? `${issue.name} (not found)`
+              : `${issue.name} (need ${issue.requestedQty}, available ${issue.availableQty})`
+          ).join(", ");
+          toast.error(
+            `Cannot print bill. Check inventory for: ${issueDescriptions}.`
+          );
+          return;
+        }
+      }
 
       const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
         import("@react-pdf/renderer"),
@@ -308,13 +333,15 @@ const Billing = () => {
       }
 
       const printFrame = document.createElement("iframe");
-      printFrame.setAttribute("title", `Print invoice ${invoiceData.invoiceId}`);
+      printFrame.setAttribute("title", `Print bill ${invoiceData.invoiceId}`);
       printFrame.style.position = "fixed";
-      printFrame.style.right = "0";
-      printFrame.style.bottom = "0";
+      printFrame.style.top = "0";
+      printFrame.style.left = "0";
       printFrame.style.width = "0";
       printFrame.style.height = "0";
       printFrame.style.border = "0";
+      printFrame.style.opacity = "0";
+      printFrame.style.pointerEvents = "none";
       printFrame.src = url;
 
       printFrame.onload = () => {
@@ -326,15 +353,14 @@ const Billing = () => {
 
       document.body.appendChild(printFrame);
       pendingPrintUrl = null;
+
       window.setTimeout(() => {
         printFrame.remove();
         URL.revokeObjectURL(url);
-      }, 60000);
+      }, 5 * 60 * 1000);
 
       toast.success(
-        isReprint
-          ? "Print dialog opened."
-          : "Bill saved. Print dialog opened."
+        isReprint ? "Print dialog opened." : "Bill saved. Print dialog opened."
       );
     } catch (error) {
       if (pendingPrintUrl) {
@@ -342,6 +368,14 @@ const Billing = () => {
       }
 
       console.error(error);
+      if (error instanceof Error && error.message.startsWith("INVENTORY_ITEM_NOT_FOUND:")) {
+        toast.error("Cannot print bill because a product was removed from inventory.");
+        return;
+      }
+      if (error instanceof Error && error.message.startsWith("INSUFFICIENT_STOCK:")) {
+        toast.error("Cannot print bill because one or more products no longer have enough stock.");
+        return;
+      }
       toast.error(
         isReprint
           ? "Could not print the bill."
@@ -354,7 +388,7 @@ const Billing = () => {
 
   const rows: Array<BillItem | undefined> = [
     ...items,
-    ...Array.from({ length: Math.max(0, 10 - items.length) }, () => undefined),
+    ...Array.from({ length: Math.max(0, 12 - items.length) }, () => undefined),
   ];
 
   return (
@@ -370,7 +404,7 @@ const Billing = () => {
       <section className="grid lg:grid-cols-2 gap-5 items-start">
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <User className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Customer Details</h3>
@@ -381,9 +415,7 @@ const Billing = () => {
               <Input
                 value={customer}
                 onChange={(e) => {
-                  setBillingDraft({
-                    customer: e.target.value,
-                  });
+                  setBillingDraft({ customer: e.target.value });
                   if (errors.customer) {
                     setErrors((prev) => ({ ...prev, customer: false }));
                   }
@@ -400,9 +432,7 @@ const Billing = () => {
                   const value = e.target.value;
 
                   if (mobileInputRegex.test(value) || value === "") {
-                    setBillingDraft({
-                      mobile: value,
-                    });
+                    setBillingDraft({ mobile: value });
                     if (errors.mobile) {
                       setErrors((prev) => ({ ...prev, mobile: false }));
                     }
@@ -429,11 +459,7 @@ const Billing = () => {
                 <Field label="Email" icon={<Mail className="w-4 h-4" />}>
                   <Input
                     value={email}
-                    onChange={(e) =>
-                      setBillingDraft({
-                        email: e.target.value,
-                      })
-                    }
+                    onChange={(e) => setBillingDraft({ email: e.target.value })}
                     placeholder="Optional email"
                     type="email"
                   />
@@ -443,9 +469,7 @@ const Billing = () => {
                   <Input
                     value={address}
                     onChange={(e) =>
-                      setBillingDraft({
-                        address: e.target.value,
-                      })
+                      setBillingDraft({ address: e.target.value })
                     }
                     placeholder="Optional address"
                   />
@@ -457,7 +481,7 @@ const Billing = () => {
 
         <div className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface flex flex-col">
           <div className="flex items-center gap-2 mb-3">
-            <span className="w-7 h-7 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+            <span className="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 flex items-center justify-center">
               <Package className="w-4 h-4" />
             </span>
             <h3 className="font-semibold">Add Product</h3>
@@ -510,7 +534,10 @@ const Billing = () => {
                               });
                               setShowDropdown(false);
                               if (errors.product) {
-                                setErrors((prev) => ({ ...prev, product: false }));
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  product: false,
+                                }));
                               }
                             }}
                             className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
@@ -529,20 +556,64 @@ const Billing = () => {
               </Field>
 
               <Field label="Product Index" icon={<Hash className="w-4 h-4" />}>
-                <Input
-                  value={productIndex}
-                  onChange={(e) => {
-                    setBillingDraft({
-                      productIndex: e.target.value,
-                      selectedId: null,
-                    });
-                    if (errors.product) {
-                      setErrors((prev) => ({ ...prev, product: false }));
+                <div className="relative w-full">
+                  <Input
+                    value={productIndex}
+                    onChange={(e) => {
+                      setBillingDraft({
+                        productIndex: e.target.value,
+                        selectedId: null,
+                      });
+                      setShowIndexDropdown(true);
+                      if (errors.product) {
+                        setErrors((prev) => ({ ...prev, product: false }));
+                      }
+                    }}
+                    onFocus={() => setShowIndexDropdown(true)}
+                    onClick={() => setShowIndexDropdown(true)}
+                    onBlur={() =>
+                      setTimeout(() => setShowIndexDropdown(false), 150)
                     }
-                  }}
-                  placeholder="e.g. DE-001"
-                  error={errors.product}
-                />
+                    placeholder="e.g. DE-001"
+                    error={errors.product}
+                  />
+
+                  {showIndexDropdown && filteredByIndex.length > 0 && (
+                    <div className="absolute top-full left-0 w-full z-50 bg-card border border-border border-t-0 rounded-t-sm rounded-b-lg shadow-lg max-h-48 overflow-auto scrollbar-hide">
+                      {filteredByIndex.map((item) => {
+                        const isSelected = item.id === selectedId;
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setBillingDraft({
+                                query: item.name,
+                                productIndex: item.id,
+                                selectedId: item.id,
+                              });
+                              setShowIndexDropdown(false);
+                              if (errors.product) {
+                                setErrors((prev) => ({
+                                  ...prev,
+                                  product: false,
+                                }));
+                              }
+                            }}
+                            className={`w-full text-left px-3 py-2 text-sm cursor-pointer ${
+                              isSelected
+                                ? "bg-primary text-primary-foreground font-medium"
+                                : "hover:bg-primary/10"
+                            }`}
+                          >
+                            {item.id}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </Field>
             </div>
 
@@ -555,9 +626,7 @@ const Billing = () => {
                     const value = e.target.value;
 
                     if (/^\d*$/.test(value)) {
-                      setBillingDraft({
-                        qty: value,
-                      });
+                      setBillingDraft({ qty: value });
                       if (errors.qty) {
                         setErrors((prev) => ({ ...prev, qty: false }));
                       }
@@ -571,6 +640,7 @@ const Billing = () => {
 
               <Button
                 onClick={addItem}
+                style={{ zoom: 0.8 }}
                 className="w-full md:w-auto md:ml-auto h-11 rounded-full px-8 gradient-primary text-primary-foreground hover:opacity-95 shadow-glow font-semibold"
               >
                 <Plus className="w-4 h-4 mr-1" /> Add
@@ -583,7 +653,7 @@ const Billing = () => {
       <section className="mt-6 rounded-2xl bg-card border border-border shadow-card overflow-hidden">
         <div className="flex items-center justify-between px-5 md:px-6 py-4 border-b border-border bg-secondary/[0.02]">
           <div className="flex items-center gap-2">
-            <Receipt className="w-4 h-4 text-primary" />
+            <ReceiptIndianRupee className="w-6 h-6 text-amber-500" />
             <h3 className="font-semibold">Bill Items</h3>
           </div>
           <span className="text-xs text-muted-foreground">
@@ -591,7 +661,7 @@ const Billing = () => {
           </span>
         </div>
 
-        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[34vh] overflow-y-auto">
+        <div className="shop-table-container overflow-x-auto max-h-[60vh] md:max-h-[36vh] overflow-y-auto">
           <table className="w-full text-xs leading-none whitespace-nowrap">
             <thead>
               <tr className="bg-primary text-primary-foreground">
@@ -622,9 +692,7 @@ const Billing = () => {
                 const item = row;
                 const lineCgst = item ? getLineCgstAmount(item) : 0;
                 const lineSgst = item ? getLineSgstAmount(item) : 0;
-                const lineTotal = item
-                  ? getLineTaxableAmount(item) + lineCgst + lineSgst
-                  : 0;
+                const lineTotal = item ? item.rate * item.qty : 0;
 
                 return (
                   <tr
@@ -674,21 +742,17 @@ const Billing = () => {
       </section>
 
       <section className="mt-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
+        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
           <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Discount (%)
           </Label>
 
           <Input
             value={discount}
-            onChange={(e) =>
-              setBillingDraft({
-                discount: e.target.value,
-              })
-            }
+            onChange={(e) => setBillingDraft({ discount: e.target.value })}
             placeholder="0"
             inputMode="numeric"
-            className="w-20 h-9 text-sm"
+            className="w-20 h-[28.8px] text-sm"
           />
 
           <span className="text-sm text-muted-foreground whitespace-nowrap">
@@ -703,13 +767,9 @@ const Billing = () => {
 
           <Select
             value={paymentMode}
-            onValueChange={(value) =>
-              setBillingDraft({
-                paymentMode: value,
-              })
-            }
+            onValueChange={(value) => setBillingDraft({ paymentMode: value })}
           >
-            <SelectTrigger className="w-28 h-9 text-sm">
+            <SelectTrigger className="w-28 h-[28.8px] text-sm">
               <SelectValue placeholder="UPI" />
             </SelectTrigger>
             <SelectContent>
@@ -720,20 +780,20 @@ const Billing = () => {
           </Select>
         </div>
 
-        <div className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
+        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
           <div className="absolute -top-6 -right-6 w-24 h-24 bg-primary/20 blur-2xl rounded-full" />
 
           <div className="relative flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 xl:gap-8">
             <div className="grid grid-cols-2 gap-4 sm:flex sm:items-center sm:gap-7 flex-1 min-w-0">
               <div className="min-w-0 sm:min-w-[140px]">
-                <p className="text-xs uppercase opacity-70">Subtotal</p>
+                <p className="text-xs uppercase opacity-70">Total (incl. GST)</p>
                 <p className="text-base font-semibold tabular-nums whitespace-nowrap">
-                  ₹{subtotal.toFixed(2)}
+                  ₹{grossTotal.toFixed(2)}
                 </p>
               </div>
 
               <div className="min-w-0 sm:min-w-[160px]">
-                <p className="text-xs uppercase opacity-70">Total</p>
+                <p className="text-xs uppercase opacity-70">Payable</p>
                 <p className="text-xl font-bold text-primary tabular-nums font-[Space_Grotesk] whitespace-nowrap leading-none">
                   ₹{total.toFixed(2)}
                 </p>
@@ -759,14 +819,13 @@ const Billing = () => {
   );
 };
 
-/** Same banner layout/colors as the original match hint; wrapped under a Field label. */
 const MatchedProductStrip = ({ item }: { item: InventoryItem }) => {
   const low = item.quantity <= item.restockQuantity;
 
   return (
     <div
       className={cn(
-        "min-h-10 text-xs flex items-center justify-between gap-3 rounded-lg px-3 py-2",
+        "min-h-[var(--control-height)] text-xs flex items-center justify-between gap-3 rounded-lg px-3 py-1.5",
         low
           ? "bg-destructive/10 text-destructive"
           : "bg-yellow-500/15 text-yellow-600 dark:text-yellow-400"

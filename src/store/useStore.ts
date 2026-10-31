@@ -9,7 +9,7 @@ export interface BillItem {
   qty: number;
 }
 
-interface BillingDraft {
+interface DraftForm {
   customer: string;
   mobile: string;
   email: string;
@@ -37,9 +37,12 @@ interface InventoryDraft {
 
 interface AppState {
   currentBillItems: BillItem[];
-  billingDraft: BillingDraft;
+  billingDraft: DraftForm;
+  invoiceDraft: DraftForm;
   inventoryDraft: InventoryDraft;
   lastSavedBillFingerprint: string | null;
+  lastSavedBillData: InvoicePDFData | null;
+  lastSavedInvoiceFingerprint: string | null;
   lastSavedInvoiceData: InvoicePDFData | null;
 
   addBillItem: (item: BillItem) => void;
@@ -50,20 +53,42 @@ interface AppState {
 
   updateBillQty: (id: string, qty: number) => void;
 
-  setBillingDraft: (draft: Partial<BillingDraft>) => void;
+  setBillingDraft: (draft: Partial<DraftForm>) => void;
 
   resetBillingDraft: () => void;
+
+  setInvoiceDraft: (draft: Partial<DraftForm>) => void;
+
+  resetInvoiceDraft: () => void;
 
   setLastSavedBill: (fingerprint: string, invoiceData: InvoicePDFData) => void;
 
   clearLastSavedBill: () => void;
+
+  setLastSavedInvoice: (fingerprint: string, invoiceData: InvoicePDFData) => void;
+
+  clearLastSavedInvoice: () => void;
 
   setInventoryDraft: (draft: Partial<InventoryDraft>) => void;
 
   resetInventoryDraft: () => void;
 }
 
-const emptyBillingDraft: BillingDraft = {
+const emptyBillingDraft: DraftForm = {
+  customer: "",
+  mobile: "",
+  email: "",
+  address: "",
+  productIndex: "",
+  qty: "",
+  discount: "",
+  paymentMode: "UPI",
+  query: "",
+  selectedId: null,
+  items: [],
+};
+
+const emptyInvoiceDraft: DraftForm = {
   customer: "",
   mobile: "",
   email: "",
@@ -92,8 +117,11 @@ const emptyInventoryDraft: InventoryDraft = {
 export const useStore = create<AppState>((set) => ({
   currentBillItems: [],
   billingDraft: emptyBillingDraft,
+  invoiceDraft: emptyInvoiceDraft,
   inventoryDraft: emptyInventoryDraft,
   lastSavedBillFingerprint: null,
+  lastSavedBillData: null,
+  lastSavedInvoiceFingerprint: null,
   lastSavedInvoiceData: null,
 
   addBillItem: (item) =>
@@ -155,18 +183,48 @@ export const useStore = create<AppState>((set) => ({
         items: [],
       },
       lastSavedBillFingerprint: null,
+      lastSavedBillData: null,
+    }),
+
+  setInvoiceDraft: (draft) =>
+    set((state) => ({
+      invoiceDraft: {
+        ...state.invoiceDraft,
+        ...draft,
+      },
+    })),
+
+  resetInvoiceDraft: () =>
+    set({
+      invoiceDraft: {
+        ...emptyInvoiceDraft,
+        items: [],
+      },
+      lastSavedInvoiceFingerprint: null,
       lastSavedInvoiceData: null,
     }),
 
   setLastSavedBill: (fingerprint, invoiceData) =>
     set({
       lastSavedBillFingerprint: fingerprint,
-      lastSavedInvoiceData: invoiceData,
+      lastSavedBillData: invoiceData,
     }),
 
   clearLastSavedBill: () =>
     set({
       lastSavedBillFingerprint: null,
+      lastSavedBillData: null,
+    }),
+
+  setLastSavedInvoice: (fingerprint, invoiceData) =>
+    set({
+      lastSavedInvoiceFingerprint: fingerprint,
+      lastSavedInvoiceData: invoiceData,
+    }),
+
+  clearLastSavedInvoice: () =>
+    set({
+      lastSavedInvoiceFingerprint: null,
       lastSavedInvoiceData: null,
     }),
 

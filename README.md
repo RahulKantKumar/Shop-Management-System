@@ -68,6 +68,16 @@ npm start
 
 - `start` runs `node server/index.mjs --serve-static` and serves the built UI from `dist/` in addition to the API.
 
+## Windows Electron release
+
+Create an unsigned Windows x64 installer from the VS Code terminal:
+
+```powershell
+npm.cmd run release:win
+```
+
+The installer is written to `release/Dev Electricals-Setup-<version>.exe`. Code signing is optional for this project. Windows may show a SmartScreen warning for an unsigned installer. Before sharing a release, install it and check startup, inventory persistence, billing, invoicing, and printing.
+
 ## Environment variables
 
 - `SQLITE_PATH` — optional path for the SQLite file (defaults to `data/shop.sqlite`).

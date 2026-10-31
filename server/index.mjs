@@ -5,7 +5,9 @@ import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
 import { initialInventory } from "./seed.mjs";
 
-const rootDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const rootDirectory = path.resolve(__dirname, "..");
 const sqlitePath = path.resolve(process.env.SQLITE_PATH ?? path.join(rootDirectory, "data", "shop.sqlite"));
 const distDirectory = path.join(rootDirectory, "dist");
 const serveStatic = process.argv.includes("--serve-static");
@@ -18,6 +20,9 @@ const googleBackupApiUrl =
 const backupReminderDayMs = 24 * 60 * 60 * 1000;
 
 mkdirSync(path.dirname(sqlitePath), { recursive: true });
+
+console.log("SQLite Database:", sqlitePath);
+console.log("SQLite Database:", process.env.SQLITE_PATH || sqlitePath);
 
 const db = new Database(sqlitePath);
 db.pragma("journal_mode = WAL");
@@ -44,10 +49,28 @@ db.exec(`
     invoice_data TEXT
   );
 
+  CREATE TABLE IF NOT EXISTS invoices (
+    id TEXT PRIMARY KEY,
+    customer TEXT NOT NULL,
+    email TEXT,
+    address TEXT,
+    total REAL NOT NULL,
+    date TEXT NOT NULL,
+    invoice_data TEXT
+  );
+
   CREATE TABLE IF NOT EXISTS inventory_sync_state (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     last_synced_at TEXT,
     synced_items INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS inventory_metric_snapshots (
+    snapshot_date TEXT PRIMARY KEY,
+    total_skus INTEGER NOT NULL,
+    total_units INTEGER NOT NULL,
+    low_stock INTEGER NOT NULL,
+    inventory_value REAL NOT NULL
   );
 
   CREATE TABLE IF NOT EXISTS backup_state (
@@ -104,6 +127,49 @@ const billColumns = `
 `;
 
 const listInventory = db.prepare(`SELECT ${inventoryColumns} FROM inventory ORDER BY id`);
+const readInventoryMetrics = db.prepare(`
+  SELECT
+    COUNT(*) AS totalSkus,
+    COALESCE(SUM(quantity), 0) AS totalUnits,
+    COALESCE(SUM(CASE WHEN quantity <= restock_quantity THEN 1 ELSE 0 END), 0) AS lowStock,
+    COALESCE(SUM(inventory_rate * quantity), 0) AS inventoryValue
+  FROM inventory
+`);
+const saveInventoryMetricsSnapshot = db.prepare(`
+  INSERT INTO inventory_metric_snapshots (
+    snapshot_date, total_skus, total_units, low_stock, inventory_value
+  ) VALUES (
+    @snapshotDate, @totalSkus, @totalUnits, @lowStock, @inventoryValue
+  )
+  ON CONFLICT(snapshot_date) DO UPDATE SET
+    total_skus = excluded.total_skus,
+    total_units = excluded.total_units,
+    low_stock = excluded.low_stock,
+    inventory_value = excluded.inventory_value
+`);
+const getPreviousMonthInventorySnapshot = db.prepare(`
+  SELECT
+    snapshot_date AS snapshotDate,
+    total_skus AS totalSkus,
+    total_units AS totalUnits,
+    low_stock AS lowStock,
+    inventory_value AS inventoryValue
+  FROM inventory_metric_snapshots
+  WHERE snapshot_date >= @previousMonthStart AND snapshot_date < @currentMonthStart
+  ORDER BY snapshot_date DESC
+  LIMIT 1
+`);
+const listRecentInventoryMetricSnapshots = db.prepare(`
+  SELECT
+    snapshot_date AS snapshotDate,
+    total_skus AS totalSkus,
+    total_units AS totalUnits,
+    low_stock AS lowStock,
+    inventory_value AS inventoryValue
+  FROM inventory_metric_snapshots
+  ORDER BY snapshot_date DESC
+  LIMIT 7
+`);
 const addInventory = db.prepare(`
   INSERT INTO inventory (
     id, name, inventory_rate, billing_rate, gst_rate, quantity, restock_quantity
@@ -119,6 +185,7 @@ const addInventory = db.prepare(`
     restock_quantity = inventory.restock_quantity + excluded.restock_quantity
 `);
 const findInventory = db.prepare("SELECT id FROM inventory WHERE id = ?");
+const getInventoryStock = db.prepare("SELECT quantity FROM inventory WHERE id = ?");
 const deleteInventory = db.prepare("DELETE FROM inventory WHERE id = ?");
 const replaceInventory = db.prepare(`
   INSERT INTO inventory (
@@ -137,6 +204,18 @@ const replaceInventory = db.prepare(`
 const listBills = db.prepare(`SELECT ${billColumns} FROM bills ORDER BY date DESC`);
 const saveBill = db.prepare(`
   INSERT INTO bills (id, customer, email, address, total, date, invoice_data)
+  VALUES (@id, @customer, @email, @address, @total, @date, @invoiceData)
+  ON CONFLICT(id) DO UPDATE SET
+    customer = excluded.customer,
+    email = excluded.email,
+    address = excluded.address,
+    total = excluded.total,
+    date = excluded.date,
+    invoice_data = excluded.invoice_data
+`);
+const listInvoices = db.prepare(`SELECT ${billColumns} FROM invoices ORDER BY date DESC`);
+const saveInvoice = db.prepare(`
+  INSERT INTO invoices (id, customer, email, address, total, date, invoice_data)
   VALUES (@id, @customer, @email, @address, @total, @date, @invoiceData)
   ON CONFLICT(id) DO UPDATE SET
     customer = excluded.customer,
@@ -206,12 +285,69 @@ const updateInventory = db.transaction((item, previousId) => {
   replaceInventory.run(item);
 });
 
-const recordBill = db.transaction((bill, stockItems) => {
+const recordBill = db.transaction((bill, fallbackStockItems = []) => {
+  // Use the immutable line-item snapshot as the source of truth so stock
+  // validation/consumption cannot drift from the bill that is saved.
+  const stockItems = Array.isArray(bill.invoiceData?.items)
+    ? bill.invoiceData.items.map((item) => {
+        const id = typeof item.id === "string" ? item.id.trim() : "";
+        const qty = Number(item.qty);
+
+        if (!id || !Number.isInteger(qty) || qty <= 0) {
+          const error = new Error("INVALID_BILL_ITEMS");
+          error.status = 400;
+          throw error;
+        }
+
+        return { id, qty };
+      })
+    : fallbackStockItems;
+
+  if (stockItems.length === 0) {
+    const error = new Error("BILL_ITEMS_REQUIRED");
+    error.status = 400;
+    throw error;
+  }
+
+  const requestedById = new Map();
   for (const stockItem of stockItems) {
-    consumeStock.run(stockItem);
+    requestedById.set(
+      stockItem.id,
+      (requestedById.get(stockItem.id) ?? 0) + stockItem.qty
+    );
+  }
+
+  for (const [id, requestedQty] of requestedById) {
+    const inventoryItem = getInventoryStock.get(id);
+    if (!inventoryItem) {
+      const error = new Error(`INVENTORY_ITEM_NOT_FOUND:${id}`);
+      error.status = 409;
+      throw error;
+    }
+
+    if (inventoryItem.quantity < requestedQty) {
+      const error = new Error(
+        `INSUFFICIENT_STOCK:${id}:${inventoryItem.quantity}:${requestedQty}`
+      );
+      error.status = 409;
+      throw error;
+    }
+  }
+
+  for (const [id, qty] of requestedById) {
+    consumeStock.run({ id, qty });
   }
 
   saveBill.run({
+    ...bill,
+    email: bill.email || null,
+    address: bill.address || null,
+    invoiceData: bill.invoiceData ? JSON.stringify(bill.invoiceData) : null,
+  });
+});
+
+const recordInvoice = db.transaction((bill) => {
+  saveInvoice.run({
     ...bill,
     email: bill.email || null,
     address: bill.address || null,
@@ -229,6 +365,44 @@ const syncInventoryRows = db.transaction((items, lastSyncedAt) => {
     syncedItems: items.length,
   });
 });
+
+function businessDate() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
+function saveCurrentInventoryMetricsSnapshot() {
+  saveInventoryMetricsSnapshot.run({
+    snapshotDate: businessDate(),
+    ...readInventoryMetrics.get(),
+  });
+}
+
+function getInventoryMetricsHistory() {
+  const today = businessDate();
+  const [year, month] = today.split("-").map(Number);
+  const currentMonthStart = `${year}-${String(month).padStart(2, "0")}-01`;
+  const previousMonthStart = new Date(Date.UTC(year, month - 2, 1))
+    .toISOString()
+    .slice(0, 10);
+
+  return {
+    current: readInventoryMetrics.get(),
+    previousMonth: getPreviousMonthInventorySnapshot.get({
+      previousMonthStart,
+      currentMonthStart,
+    }) ?? null,
+    recentHistory: listRecentInventoryMetricSnapshots.all().reverse(),
+  };
+}
+
+saveCurrentInventoryMetricsSnapshot();
 
 function sendJson(response, status, data) {
   response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
@@ -489,6 +663,13 @@ function parsedBills() {
   }));
 }
 
+function parsedInvoices() {
+  return listInvoices.all().map((bill) => ({
+    ...bill,
+    invoiceData: bill.invoiceData ? JSON.parse(bill.invoiceData) : undefined,
+  }));
+}
+
 function googleBackupPayload(createdAt) {
   const inventory = listInventory.all();
   const bills = parsedBills();
@@ -504,6 +685,7 @@ function googleBackupPayload(createdAt) {
     data: {
       inventory,
       bills,
+      invoices: parsedInvoices(),
     },
   };
 }
@@ -608,6 +790,16 @@ const server = createServer(async (request, response) => {
   const url = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
 
   try {
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+    if (request.method === "OPTIONS") {
+      response.writeHead(204);
+      response.end();
+      return;
+    }
+
     if (request.method === "GET" && url.pathname === "/api/health") {
       sendJson(response, 200, { database: sqlitePath });
       return;
@@ -615,6 +807,12 @@ const server = createServer(async (request, response) => {
 
     if (request.method === "GET" && url.pathname === "/api/inventory") {
       sendJson(response, 200, listInventory.all());
+      return;
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/inventory/metrics") {
+      saveCurrentInventoryMetricsSnapshot();
+      sendJson(response, 200, getInventoryMetricsHistory());
       return;
     }
 
@@ -633,6 +831,7 @@ const server = createServer(async (request, response) => {
       const lastSyncedAt = new Date().toISOString();
 
       syncInventoryRows(items, lastSyncedAt);
+      saveCurrentInventoryMetricsSnapshot();
       sendJson(response, 200, inventorySyncStatus());
       return;
     }
@@ -644,6 +843,7 @@ const server = createServer(async (request, response) => {
 
     if (request.method === "POST" && url.pathname === "/api/inventory") {
       addInventory.run(validatedInventoryItem(await readJson(request)));
+      saveCurrentInventoryMetricsSnapshot();
       sendJson(response, 201, { ok: true });
       return;
     }
@@ -651,6 +851,15 @@ const server = createServer(async (request, response) => {
     if (request.method === "PUT" && url.pathname.startsWith("/api/inventory/")) {
       const previousId = decodeURIComponent(url.pathname.slice("/api/inventory/".length));
       updateInventory(validatedInventoryItem(await readJson(request)), previousId);
+      saveCurrentInventoryMetricsSnapshot();
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    if (request.method === "DELETE" && url.pathname.startsWith("/api/inventory/")) {
+      const id = decodeURIComponent(url.pathname.slice("/api/inventory/".length));
+      deleteInventory.run(id);
+      saveCurrentInventoryMetricsSnapshot();
       sendJson(response, 200, { ok: true });
       return;
     }
@@ -660,16 +869,29 @@ const server = createServer(async (request, response) => {
       return;
     }
 
+    if (request.method === "GET" && url.pathname === "/api/invoices") {
+      sendJson(response, 200, parsedInvoices());
+      return;
+    }
+
     if (request.method === "POST" && url.pathname === "/api/bills") {
       const payload = await readJson(request);
-      const stockItems = Array.isArray(payload.stockItems)
+      const fallbackStockItems = Array.isArray(payload.stockItems)
         ? payload.stockItems.map((item) => ({
-            id: String(item.id),
-            qty: Math.max(0, Number(item.qty) || 0),
+            id: typeof item.id === "string" ? item.id.trim() : "",
+            qty: Number(item.qty),
           }))
         : [];
 
-      recordBill(validatedBill(payload.bill), stockItems);
+      recordBill(validatedBill(payload.bill), fallbackStockItems);
+      saveCurrentInventoryMetricsSnapshot();
+      sendJson(response, 201, { ok: true });
+      return;
+    }
+
+    if (request.method === "POST" && url.pathname === "/api/invoices") {
+      const payload = await readJson(request);
+      recordInvoice(validatedBill(payload.bill));
       sendJson(response, 201, { ok: true });
       return;
     }
@@ -686,10 +908,20 @@ const server = createServer(async (request, response) => {
   }
 });
 
-server.listen(port, () => {
-  console.log(`SQLite API listening on http://localhost:${port}`);
-  console.log(`SQLite database: ${sqlitePath}`);
-});
+export { db };
+
+export function startServer(options = {}) {
+  const listenPort = options.port ?? port;
+
+  return new Promise((resolve, reject) => {
+    server.listen(listenPort, () => {
+      console.log(`[API] SQLite API listening on http://127.0.0.1:${listenPort}`);
+      console.log(`[API] SQLite database: ${sqlitePath}`);
+      resolve({ port: listenPort, server, db });
+    });
+    server.on("error", reject);
+  });
+}
 
 function shutdown() {
   server.close(() => {
@@ -698,5 +930,12 @@ function shutdown() {
   });
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+// Standalone mode: node server/index.mjs
+if (process.argv[1] === __filename) {
+  server.listen(port, () => {
+    console.log(`[API] SQLite API listening on http://127.0.0.1:${port}`);
+    console.log(`[API] SQLite database: ${sqlitePath}`);
+  });
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}

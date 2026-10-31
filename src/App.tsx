@@ -8,6 +8,7 @@ import Index from "./pages/Index.tsx";
 import Billing from "./pages/Billing.tsx";
 import Inventory from "./pages/Inventory.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import Invoice from "./pages/Invoice.tsx";
 
 const App = () => {
   return (
@@ -20,6 +21,7 @@ const App = () => {
             <Route path="/" element={<Index />} />
             <Route path="/billing" element={<Billing />} />
             <Route path="/inventory" element={<Inventory />} />
+            <Route path="/invoice" element={<Invoice />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </HashRouter>

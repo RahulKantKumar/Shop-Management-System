@@ -12,13 +12,13 @@ interface AppShellProps {
 
 export const AppShell = ({ title, subtitle, actions, children }: AppShellProps) => {
   return (
-    <div className="h-screen overflow-hidden flex flex-col bg-background">
-      <TopBar />
-      <div className="flex flex-1 min-h-0 overflow-hidden">
+    <div className="h-screen overflow-hidden flex bg-background">
         <Sidebar />
-        <main className="shop-table-container flex-1 min-w-0 overflow-y-auto">
-          <div className="px-4 md:px-8 lg:px-10 pt-6 md:pt-8 pb-0 max-w-[1600px] mx-auto">
-            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 pb-5 mb-6 border-b border-border relative">
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <TopBar />
+          <main className="shop-table-container flex-1 min-w-0 overflow-y-auto">
+          <div className="px-4 md:px-7 lg:px-8 pt-6 md:pt-7 pb-6 max-w-[1600px] mx-auto animate-fade-in">
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 mb-5">
               <div>
                 <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground">
                   {title}
@@ -30,12 +30,11 @@ export const AppShell = ({ title, subtitle, actions, children }: AppShellProps) 
                 )}
               </div>
               {actions && <div className="flex gap-2">{actions}</div>}
-              <span className="absolute -bottom-px left-0 w-24 h-0.5 bg-primary rounded-full" />
             </div>
             {children}
           </div>
-        </main>
-      </div>
+          </main>
+        </div>
       <MobileNav />
     </div>
   );

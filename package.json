@@ -1,17 +1,65 @@
 {
-  "name": "vite_react_shadcn_ts",
+  "name": "dev-electricals",
+  "productName": "Dev Electricals",
+  "description": "Shop Management System",
+  "author": "Rahul Kant Kumar",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.1.0",
   "type": "module",
+  "main": "electron/main.cjs",
+  "build": {
+    "appId": "com.develectricals.shopmanagement",
+    "forceCodeSigning": false,
+    "directories": {
+      "output": "release"
+    },
+    "artifactName": "${productName}-Setup-${version}.${ext}",
+    "asar": true,
+    "npmRebuild": true,
+    "buildDependenciesFromSource": true,
+    "asarUnpack": [
+      "server/**",
+      "node_modules/better-sqlite3/**",
+      "node_modules/bindings/**",
+      "node_modules/file-uri-to-path/**",
+      "node_modules/prebuild-install/**"
+    ],
+    "win": {
+      "icon": "./public/assets/logoXl.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Dev Electricals",
+      "deleteAppDataOnUninstall": false,
+      "runAfterFinish": true
+    }
+  },
   "scripts": {
-    "dev": "node scripts/dev.mjs",
-    "dev:web": "vite",
+    "postinstall": "node -e \"const v = require('./node_modules/electron/package.json').version; require('child_process').execSync('npx node-gyp rebuild --directory node_modules/better-sqlite3 --target=' + v + ' --arch=x64 --dist-url=https://electronjs.org/headers --runtime=electron', {stdio: 'inherit'})\"",
+    "dev": "electron .",
+    "dev:web": "vite --port 3000",
+    "dev:electron": "electron .",
     "server": "node server/index.mjs",
     "start": "node server/index.mjs --serve-static",
-    "build": "vite build",
-    "build:dev": "vite build --mode development",
-    "lint": "eslint .",
+    "build:web": "vite build",
+    "build": "npm run build:web",
+    "typecheck": "tsc -b --pretty false",
+    "build:electron": "npm run typecheck && npm run build:web && electron-builder --win nsis --x64 --publish never",
+    "release:win": "npm run lint && npm run build:electron",
     "preview": "vite preview",
+    "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -46,7 +94,8 @@
     "@radix-ui/react-tooltip": "^1.2.7",
     "@react-pdf/renderer": "^4.5.1",
     "@tanstack/react-query": "^5.83.0",
-    "better-sqlite3": "^11.9.1",
+    "better-sqlite3": "^12.11.1",
+    "buffer": "^6.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
@@ -70,6 +119,7 @@
     "zustand": "^5.0.12"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.4",
     "@eslint/js": "^9.32.0",
     "@tailwindcss/typography": "^0.5.16",
     "@testing-library/jest-dom": "^6.6.0",
@@ -79,6 +129,8 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react-swc": "^3.11.0",
     "autoprefixer": "^10.4.21",
+    "electron": "^42.4.1",
+    "electron-builder": "^26.15.3",
     "eslint": "^9.32.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
