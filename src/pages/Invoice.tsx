@@ -1,8 +1,18 @@
-import { useMemo, useState } from "react";
+// Implementation Details: Tax invoicing interface for creating, managing, and printing GST customer invoices.
+// Generates client-side A4 PDFs with @react-pdf/renderer, manages reprint caching, and triggers print subsystem.
+
+import { lazy, Suspense, useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -11,6 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { InvoicePDFData } from "@/components/InvoicePDF";
+
+const InvoicePDFPreview = lazy(() => import("@/components/InvoicePDFPreview"));
 import { useStore, type BillItem } from "@/store/useStore";
 import { useQuery } from "@tanstack/react-query";
 import type { InventoryItem } from "@/database/types";
@@ -57,6 +69,7 @@ const Invoices = () => {
   const lastSavedInvoiceData = useStore((state) => state.lastSavedInvoiceData);
   const setLastSavedInvoice = useStore((state) => state.setLastSavedInvoice);
   const [isPrintingBill, setIsPrintingBill] = useState(false);
+  const [previewInvoice, setPreviewInvoice] = useState<InvoicePDFData | null>(null);
   const [showDropdown, setShowDropdown] = useState(false);
   const [showIndexDropdown, setShowIndexDropdown] = useState(false);
   const [errors, setErrors] = useState<{
@@ -287,19 +300,8 @@ const Invoices = () => {
       };
     }
 
-    let pendingPrintUrl: string | null = null;
-
     try {
       setIsPrintingBill(true);
-
-      const [{ pdf }, { default: InvoicePDF }] = await Promise.all([
-        import("@react-pdf/renderer"),
-        import("@/components/InvoicePDF"),
-      ]);
-
-      const blob = await pdf(<InvoicePDF data={invoiceData} />).toBlob();
-      const url = URL.createObjectURL(blob);
-      pendingPrintUrl = url;
 
       if (!isReprint) {
         await saveInvoice({
@@ -314,46 +316,18 @@ const Invoices = () => {
         setLastSavedInvoice(billFingerprint, invoiceData);
       }
 
-      const printFrame = document.createElement("iframe");
-      printFrame.setAttribute("title", `Print invoice ${invoiceData.invoiceId}`);
-      printFrame.style.position = "fixed";
-      printFrame.style.top = "0";
-      printFrame.style.left = "0";
-      printFrame.style.width = "0";
-      printFrame.style.height = "0";
-      printFrame.style.border = "0";
-      printFrame.style.opacity = "0";
-      printFrame.style.pointerEvents = "none";
-      printFrame.src = url;
-
-      printFrame.onload = () => {
-        window.setTimeout(() => {
-          printFrame.contentWindow?.focus();
-          printFrame.contentWindow?.print();
-        }, 250);
-      };
-
-      document.body.appendChild(printFrame);
-      pendingPrintUrl = null;
-
-      window.setTimeout(() => {
-        printFrame.remove();
-        URL.revokeObjectURL(url);
-      }, 5 * 60 * 1000);
-
+      setPreviewInvoice(invoiceData);
       toast.success(
-        isReprint ? "Print dialog opened." : "Invoice saved. Print dialog opened."
+        isReprint
+          ? "Invoice preview opened."
+          : "Invoice saved. Preview opened."
       );
     } catch (error) {
-      if (pendingPrintUrl) {
-        URL.revokeObjectURL(pendingPrintUrl);
-      }
-
       console.error(error);
       toast.error(
         isReprint
-          ? "Could not print the invoice."
-          : "Could not print and save the invoice."
+          ? "Could not open invoice preview."
+          : "Could not save and open invoice preview."
       );
     } finally {
       setIsPrintingBill(false);
@@ -789,6 +763,41 @@ const Invoices = () => {
           </div>
         </div>
       </section>
+
+      <Dialog
+        open={Boolean(previewInvoice)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewInvoice(null);
+          }
+        }}
+      >
+        <DialogContent className="flex h-[80vh] w-[calc(100vw-2rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl border p-0 shadow-2xl">
+          <DialogHeader className="shrink-0 border-b border-border px-4 py-3 pr-10">
+            <DialogTitle className="text-base font-semibold">{previewInvoice?.invoiceId}</DialogTitle>
+            <DialogDescription className="text-xs">
+              {previewInvoice?.customerName} · Tax Invoice Preview & Print
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="min-h-0 flex-1 bg-muted/30">
+            {previewInvoice && (
+              <Suspense
+                fallback={
+                  <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                    Loading invoice preview...
+                  </div>
+                }
+              >
+                <InvoicePDFPreview
+                  data={previewInvoice}
+                  showOriginalDigitalCopy={false}
+                />
+              </Suspense>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </AppShell>
   );
 };

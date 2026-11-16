@@ -1,3 +1,6 @@
+// Implementation Details: Service client for inventory management, stock synchronization, and metric snapshots.
+// Communicates with backend SQLite API, maintaining query cache invalidations with React Query.
+
 import type { InventoryItem } from "@/database/types";
 import { queryClient } from "@/lib/queryClient";
 import { apiRequest } from "./api";
@@ -39,7 +42,8 @@ export interface InventorySyncStatus {
 }
 
 export async function getInventory() {
-  return apiRequest<InventoryItem[]>("/inventory");
+  const result = await apiRequest<InventoryItem[]>("/inventory");
+  return Array.isArray(result) ? result : [];
 }
 
 export async function getInventoryMetricsHistory() {
