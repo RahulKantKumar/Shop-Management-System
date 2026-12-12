@@ -296,7 +296,7 @@ const Inventory = () => {
     >
       {/* Stats */}
       {showStats && (
-        <section className="grid grid-cols-1 min-[480px]:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-5 mb-6">
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3 md:gap-5 mb-4 md:mb-6">
           <Stat
             label="SKUs"
             value={totalSkus.toString()}
@@ -335,7 +335,7 @@ const Inventory = () => {
       )}
 
       {/* Add / Edit form */}
-      <section className="rounded-xl bg-card border border-border shadow-card p-3 md:p-4 gradient-surface">
+      <section className="rounded-xl bg-card border border-border shadow-card p-2.5 sm:p-3 md:p-4 gradient-surface">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10">
@@ -356,7 +356,7 @@ const Inventory = () => {
             <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Clear
           </Button>
         </div>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-x-2.5 gap-y-1.5">
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1 sm:gap-x-2.5 sm:gap-y-1.5 lg:grid-cols-4">
           <Field label="Product Name">
             <Input
               required

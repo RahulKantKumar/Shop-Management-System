@@ -566,19 +566,19 @@ const Home = () => {
     >
       {/* Business snapshot */}
       <section className="relative">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
           {metricTiles.map((stat) => {
             const maxBar = Math.max(...stat.bars, 1);
             const isPositive = stat.change >= 0;
             return (
-              <div key={stat.label} className="group relative flex min-h-[104px] items-start gap-3 overflow-hidden rounded-xl border border-border/80 bg-card px-3.5 py-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-elegant">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 transition-transform duration-200 group-hover:scale-105">
+              <div key={stat.label} className="group relative flex min-h-[76px] items-start gap-1.5 overflow-hidden rounded-xl border border-border/80 bg-card px-2 py-2 sm:min-h-[96px] sm:gap-3 sm:px-3.5 sm:py-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-elegant">
+                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-amber-100 to-primary/20 text-amber-700 ring-1 ring-primary/10 transition-transform duration-200 group-hover:scale-105 sm:h-9 sm:w-9">
                   <stat.icon className="h-[18px] w-[18px]" strokeWidth={2.4} />
                 </div>
                 <div className="min-w-0 flex-1 pt-0.5">
                   <p className="truncate text-[9px] font-semibold uppercase tracking-[0.11em] text-muted-foreground">{stat.label}</p>
-                  <p className="mt-1 text-xl font-bold leading-none tracking-tight text-foreground">{"₹"}{stat.value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</p>
-                  <div className="mt-2 flex items-center gap-1 whitespace-nowrap text-[10px]">
+                  <p className="mt-0.5 text-lg font-bold leading-none tracking-tight text-foreground sm:mt-1 sm:text-xl">{"₹"}{stat.value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}</p>
+                  <div className="mt-1 flex items-center gap-0.5 whitespace-nowrap text-[9px] sm:mt-2 sm:gap-1 sm:text-[10px]">
                     <ArrowUpRight className={cn("h-3 w-3", isPositive ? "text-emerald-600" : "rotate-90 text-rose-600")} />
                     <span className={cn("font-semibold", isPositive ? "text-emerald-600" : "text-rose-600")}>{isPositive ? "+" : ""}{stat.change}%</span>
                     <span className="text-muted-foreground">{stat.period}</span>
@@ -958,7 +958,7 @@ const BackupAction = ({
   return (
     <div
       className={cn(
-        "flex items-center justify-between gap-3 rounded-2xl border px-3 py-2 shadow-card",
+        "flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 shadow-card sm:gap-3 sm:rounded-2xl sm:px-3 sm:py-2",
         isUrgent
           ? "border-destructive/25 bg-destructive/[0.05]"
           : isDue
@@ -968,13 +968,13 @@ const BackupAction = ({
     >
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <Icon className="h-4 w-4 shrink-0" />
+          <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
 
-          <span className="text-sm font-semibold">Cloud Backup</span>
+          <span className="text-xs font-semibold sm:text-sm">Cloud Backup</span>
 
           <span
             className={cn(
-              "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+              "rounded-full px-1.5 py-0.5 text-[9px] font-semibold sm:px-2 sm:text-[10px]",
               isUrgent
                 ? "bg-destructive/10 text-destructive"
                 : isDue
@@ -986,7 +986,7 @@ const BackupAction = ({
           </span>
         </div>
 
-        <p className="text-xs text-muted-foreground mt-0.5 truncate">
+        <p className="mt-0.5 truncate text-[10px] text-muted-foreground sm:text-xs">
           {statusLabel}
         </p>
       </div>
@@ -995,10 +995,10 @@ const BackupAction = ({
         type="button"
         onClick={onBackup}
         disabled={isBackingUp}
-        className="h-9 rounded-full px-4 border border-primary/60 bg-primary/30 text-foreground shadow-sm transition-all duration-200 hover:text-black dark:hover:text-white"
+        className="h-8 shrink-0 rounded-full border border-primary/60 bg-primary/30 px-3 text-xs text-foreground shadow-sm transition-all duration-200 hover:text-black dark:hover:text-white sm:h-9 sm:px-4 sm:text-sm"
       >
         <RefreshCw
-          className={cn("mr-2 h-4 w-4", isBackingUp && "animate-spin")}
+          className={cn("mr-1.5 h-3.5 w-3.5 sm:mr-2 sm:h-4 sm:w-4", isBackingUp && "animate-spin")}
         />
 
         {isBackingUp ? "Syncing..." : "Sync"}

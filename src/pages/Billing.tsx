@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { ResponsiveCheckoutSummary } from "@/components/layout/ResponsiveCheckoutSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -410,7 +411,7 @@ const Billing = () => {
             <h3 className="font-semibold">Customer Details</h3>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-2 sm:gap-2.5 min-[380px]:grid-cols-2">
             <Field label="Customer Name" icon={<User className="w-4 h-4" />}>
               <Input
                 value={customer}
@@ -455,7 +456,7 @@ const Billing = () => {
                 <MatchedProductStrip item={matched} />
               </Field>
             ) : (
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="grid gap-2 sm:gap-2.5 min-[380px]:grid-cols-2">
                 <Field label="Email" icon={<Mail className="w-4 h-4" />}>
                   <Input
                     value={email}
@@ -488,7 +489,7 @@ const Billing = () => {
           </div>
 
           <div className="grid gap-2.5">
-            <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="grid gap-2 sm:gap-2.5 min-[380px]:grid-cols-2">
               <Field
                 label="Product Name"
                 icon={<Package2 className="w-4 h-4" />}
@@ -617,7 +618,7 @@ const Billing = () => {
               </Field>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-2.5 items-end">
+            <div className="grid min-[380px]:grid-cols-2 gap-2 sm:gap-2.5 items-end">
               <Field label="Quantity">
                 <Input
                   className="w-full"
@@ -741,9 +742,24 @@ const Billing = () => {
         </div>
       </section>
 
-      <section className="mt-6 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-card border border-border shadow-card px-4 sm:px-5 py-3 flex flex-wrap items-center gap-3">
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+      <section className="mt-4 flex flex-col gap-2.5 md:mt-6 xl:flex-row xl:items-stretch xl:justify-between">
+        <div className="md:hidden">
+          <ResponsiveCheckoutSummary
+            discount={discount}
+            discountAmount={discountAmt}
+            onDiscountChange={(value) => setBillingDraft({ discount: value })}
+            paymentMode={paymentMode}
+            onPaymentModeChange={(value) => setBillingDraft({ paymentMode: value })}
+            grossTotal={grossTotal}
+            total={total}
+            actionLabel={isPrintingBill ? "Preparing..." : isReprint ? "Reprint Bill" : "Print Bill"}
+            isBusy={isPrintingBill}
+            onAction={printBill}
+          />
+        </div>
+
+        <div className="hidden w-full flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-border bg-card px-3 py-2 shadow-card sm:gap-3 sm:px-4 sm:py-2.5 md:flex xl:w-auto">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Discount (%)
           </Label>
 
@@ -752,16 +768,16 @@ const Billing = () => {
             onChange={(e) => setBillingDraft({ discount: e.target.value })}
             placeholder="0"
             inputMode="numeric"
-            className="w-20 h-[28.8px] text-sm"
+            className="h-7 w-16 px-2.5 text-xs"
           />
 
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
+          <span className="text-xs text-muted-foreground whitespace-nowrap">
             − ₹{discountAmt.toFixed(2)}
           </span>
 
           <div className="h-8 w-px bg-border hidden sm:block" />
 
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground whitespace-nowrap">
+          <Label className="text-[10px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">
             Payment Mode
           </Label>
 
@@ -769,7 +785,7 @@ const Billing = () => {
             value={paymentMode}
             onValueChange={(value) => setBillingDraft({ paymentMode: value })}
           >
-            <SelectTrigger className="w-28 h-[28.8px] text-sm">
+            <SelectTrigger className="h-7 w-24 text-xs">
               <SelectValue placeholder="UPI" />
             </SelectTrigger>
             <SelectContent>
@@ -780,30 +796,27 @@ const Billing = () => {
           </Select>
         </div>
 
-        <div style={{ zoom: 0.8 }} className="w-full xl:w-auto rounded-xl bg-secondary text-secondary-foreground px-4 sm:px-5 py-3 shadow-elegant relative overflow-hidden">
+        <div className="relative hidden w-full overflow-hidden rounded-xl bg-secondary px-3 py-2.5 text-secondary-foreground shadow-elegant sm:px-4 sm:py-3 md:block xl:w-auto">
           <div className="absolute -top-6 -right-6 w-24 h-24 bg-primary/20 blur-2xl rounded-full" />
 
-          <div className="relative flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6 xl:gap-8">
-            <div className="grid grid-cols-2 gap-4 sm:flex sm:items-center sm:gap-7 flex-1 min-w-0">
-              <div className="min-w-0 sm:min-w-[140px]">
-                <p className="text-xs uppercase opacity-70">Total (incl. GST)</p>
-                <p className="text-base font-semibold tabular-nums whitespace-nowrap">
+          <div className="relative grid grid-cols-2 items-center gap-x-3 gap-y-2.5 sm:flex sm:gap-5 xl:gap-6">
+              <div className="min-w-0 sm:min-w-[110px]">
+                <p className="text-[10px] uppercase opacity-70">Total (incl. GST)</p>
+                <p className="text-sm font-semibold tabular-nums whitespace-nowrap sm:text-base">
                   ₹{grossTotal.toFixed(2)}
                 </p>
               </div>
 
-              <div className="min-w-0 sm:min-w-[160px]">
-                <p className="text-xs uppercase opacity-70">Payable</p>
-                <p className="text-xl font-bold text-primary tabular-nums font-[Space_Grotesk] whitespace-nowrap leading-none">
+              <div className="min-w-0 sm:min-w-[120px]">
+                <p className="text-[10px] uppercase opacity-70">Payable</p>
+                <p className="text-lg font-bold text-primary tabular-nums font-[Space_Grotesk] whitespace-nowrap leading-none sm:text-xl">
                   ₹{total.toFixed(2)}
                 </p>
               </div>
-            </div>
-
             <Button
               onClick={printBill}
               disabled={isPrintingBill}
-              className="w-full sm:w-auto shrink-0 h-10 px-5 rounded-full gradient-primary text-primary-foreground hover:opacity-95 shadow-glow text-base font-semibold whitespace-nowrap"
+              className="h-9 w-full rounded-full gradient-primary px-4 text-sm font-semibold text-primary-foreground shadow-glow hover:opacity-95 sm:ml-auto sm:w-auto sm:shrink-0 sm:px-5 sm:text-base"
             >
               <Printer className="w-4 h-4 mr-2" />
               {isPrintingBill
